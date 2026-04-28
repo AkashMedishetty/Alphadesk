@@ -1,0 +1,204 @@
+# Requirements Document
+
+## Introduction
+
+The Agent Intelligence Upgrade transforms AlphaDesk's 13-agent system from a prototype with blind LLM agents, synthetic indicators, and no performance tracking into a brutally effective trading intelligence engine. Currently, LLM agents receive zero market data in their prompts (causing hallucinated numbers), algo agents derive indicators from a single price point (not real price series), and there is no mechanism to score, rank, or improve agent performance over time. This upgrade injects real structured data into every agent prompt, implements proper technical indicator calculations from historical price series, adds a full agent performance scoring and reward system, introduces competitive model leaderboards, and provides each agent with a computation sandbox for strategy testing.
+
+## Glossary
+
+- **Platform**: The AlphaDesk production system comprising the Client, Server, Database, and all integrated services
+- **Server**: The Express 5 backend application that orchestrates agents, manages data, and exposes API endpoints
+- **Client**: The React 19 + Vite frontend application
+- **Database**: The SQLite persistent storage layer (via better-sqlite3)
+- **LLM_Agent**: One of the five language-model-based analysis agents (StructBot, QuantBot, MacroBot, ContrarianBot, SynthBot)
+- **Algo_Agent**: One of the six algorithmic analysis agents (MomentumBot, MeanRevBot, OIWatchBot, PCRBot, VIXBot, IVCrushBot)
+- **Master_Agent**: The synthesizer agent that combines all 11 analysis agent outputs into a single trading signal
+- **Data_Injection_Service**: The Server module responsible for assembling structured market data blocks and injecting them into every LLM_Agent prompt
+- **Agent_Data_Package**: A per-agent customized set of market data fields tailored to that agent's analytical specialty
+- **Price_Series_Store**: The Server module that maintains rolling historical price series (OHLCV candles) for proper technical indicator computation
+- **Technical_Indicator_Engine**: The Server module that computes real EMA, RSI, MACD, Bollinger Bands, and other indicators from historical price series data
+- **Agent_Performance_Tracker**: The Server module that records each agent's signal outcomes and computes performance metrics (win rate, accuracy, P&L contribution)
+- **Reward_Function**: The scoring algorithm that evaluates agent quality based on signal accuracy, P&L contribution, and consensus alignment
+- **Agent_Leaderboard**: A ranked list of agents ordered by their cumulative Reward_Function scores over configurable time windows
+- **Challenge_Round**: A periodic evaluation cycle where agents compete on the same market data and their predictions are scored against actual outcomes
+- **Performance_Weight**: A dynamic multiplier applied to each agent's vote in the Master_Agent synthesis, derived from that agent's recent Reward_Function scores
+- **Agent_Sandbox**: An isolated computation environment provided to each LLM_Agent containing historical data access, analytics functions, and strategy testing capabilities
+- **Sandbox_Context**: The structured data payload injected into an LLM_Agent prompt that includes computed analytics, historical patterns, and backtested strategy results
+- **Web_Data_Package**: A mandatory set of current web-sourced market context (news, sentiment, global data) injected into every agent regardless of the web search toggle
+- **Model_Performance_Dashboard**: A Client page displaying agent leaderboards, win rates, reward scores, and competitive rankings
+
+## Requirements
+
+### Requirement 1: Real Market Data Injection into LLM Agent Prompts
+
+**User Story:** As a trader, I want every LLM agent to receive real live market data directly in its prompt, so that agents analyze actual numbers instead of hallucinating prices and levels.
+
+#### Acceptance Criteria
+
+1. WHEN an LLM_Agent is invoked during the Analysis_Pipeline, THE Data_Injection_Service SHALL prepend a structured data block containing live index prices (NIFTY 50, BANK NIFTY, SENSEX, India VIX with price, change percentage, and previous close) to the agent's user prompt
+2. WHEN an LLM_Agent is invoked during the Analysis_Pipeline, THE Data_Injection_Service SHALL include the current options chain summary (top 10 strikes by OI for both CE and PE, with strike price, OI, volume, IV, and LTP) in the structured data block
+3. WHEN an LLM_Agent is invoked during the Analysis_Pipeline, THE Data_Injection_Service SHALL include FII/DII flow data (cash and F&O net values for both FII and DII) in the structured data block
+4. WHEN an LLM_Agent is invoked during the Analysis_Pipeline, THE Data_Injection_Service SHALL include the current India VIX level, its 5-day trend direction, and its percentile rank relative to the last 30 trading days in the structured data block
+5. WHEN an LLM_Agent is invoked during the Analysis_Pipeline, THE Data_Injection_Service SHALL include the last 5 trade signals generated by the Platform with their outcomes (direction, instrument, entry, exit, P&L, status) in the structured data block
+6. THE Data_Injection_Service SHALL format all injected data as clearly labeled markdown sections with tables for tabular data and key-value pairs for scalar values
+7. IF the Market_Data_Service fails to provide any data component, THEN THE Data_Injection_Service SHALL include a "[DATA UNAVAILABLE]" marker for that section and proceed with available data
+
+### Requirement 2: Agent-Specific Data Packages
+
+**User Story:** As a trader, I want each LLM agent to receive data tailored to its analytical specialty, so that QuantBot gets full options chain depth while MacroBot gets global market correlations.
+
+#### Acceptance Criteria
+
+1. WHEN StructBot is invoked, THE Data_Injection_Service SHALL include the full 15-minute and hourly candle data for the last 20 periods, computed EMA values (9, 21, 50), and key support/resistance levels derived from recent price action in the Agent_Data_Package
+2. WHEN QuantBot is invoked, THE Data_Injection_Service SHALL include the complete options chain (all strikes within 500 points of ATM), max pain calculation, IV percentile rank, PCR by OI and volume, and historical IV surface data in the Agent_Data_Package
+3. WHEN MacroBot is invoked, THE Data_Injection_Service SHALL include global market data (S&P 500, DXY, US 10Y yield, crude oil, gold prices with change percentages), USD/INR rate, and SGX Nifty level in the Agent_Data_Package
+4. WHEN ContrarianBot is invoked, THE Data_Injection_Service SHALL include retail vs institutional positioning data (long/short ratios from OI data), recent crowd sentiment indicators, and the last 3 sessions of OI change data in the Agent_Data_Package
+5. WHEN SynthBot is invoked, THE Data_Injection_Service SHALL include a summary of all other LLM_Agent biases, all Algo_Agent signals with confidence levels, and the historical accuracy of each agent over the last 20 signals in the Agent_Data_Package
+6. THE Data_Injection_Service SHALL compute and include the Put-Call Ratio (by OI and by volume), max pain strike, and ATM IV percentile as pre-calculated values in every Agent_Data_Package
+
+### Requirement 3: Historical Price Series and Proper Technical Indicators
+
+**User Story:** As a trader, I want algo agents to compute EMAs, RSI, and other indicators from actual historical price series, so that the technical signals are mathematically correct rather than derived from a single price point.
+
+#### Acceptance Criteria
+
+1. THE Price_Series_Store SHALL maintain rolling OHLCV candle data for NIFTY 50 and BANK NIFTY at 1-minute, 5-minute, 15-minute, and hourly intervals, storing at least 200 candles per interval
+2. WHEN the market is open, THE Price_Series_Store SHALL update candle data at least once per minute from the Market_Data_Service
+3. THE Technical_Indicator_Engine SHALL compute EMA(9), EMA(21), and EMA(50) from the 15-minute candle close prices using the standard exponential moving average formula with proper initialization from the first N periods
+4. THE Technical_Indicator_Engine SHALL compute RSI(14) from the 15-minute candle close prices using the standard Wilder smoothing method with proper initialization from the first 14 periods
+5. THE Technical_Indicator_Engine SHALL compute MACD (12, 26, 9) from the 15-minute candle close prices and provide the MACD line, signal line, and histogram values
+6. THE Technical_Indicator_Engine SHALL compute Bollinger Bands (20, 2) from the 15-minute candle close prices providing upper band, middle band (SMA20), and lower band values
+7. WHEN MomentumBot computes its signal, THE Algo_Agent SHALL use EMA values from the Technical_Indicator_Engine instead of deriving synthetic EMAs from a single price and previous close
+8. WHEN MeanRevBot computes its signal, THE Algo_Agent SHALL use the RSI(14) value from the Technical_Indicator_Engine instead of mapping a single day's change percentage to a synthetic RSI
+9. IF the Price_Series_Store has fewer than the minimum required candles for an indicator calculation, THEN THE Technical_Indicator_Engine SHALL return a null value and THE Algo_Agent SHALL produce a NEUTRAL signal with reason "Insufficient historical data"
+
+### Requirement 4: Agent Performance Tracking and Reward System
+
+**User Story:** As a trader, I want to know which agents and models are actually producing good signals, so that I can trust the system's recommendations and the platform can self-improve over time.
+
+#### Acceptance Criteria
+
+1. WHEN a Signal transitions to WIN or LOSS status, THE Agent_Performance_Tracker SHALL record the outcome against each agent that contributed to that signal, storing the agent ID, signal ID, the agent's individual bias, the final signal direction, and the P&L result
+2. THE Agent_Performance_Tracker SHALL compute and store the following metrics per agent over configurable time windows (7 days, 30 days, all-time): win rate, total signals contributed, correct direction calls, average confidence on winning signals, average confidence on losing signals, and cumulative P&L contribution
+3. THE Reward_Function SHALL score each agent using the formula: score = (0.4 × direction_accuracy) + (0.3 × pnl_contribution_normalized) + (0.2 × confidence_calibration) + (0.1 × consensus_alignment), where direction_accuracy is the percentage of correct BULL/BEAR calls, pnl_contribution_normalized is the agent's P&L contribution relative to the best-performing agent, confidence_calibration measures how well confidence predicts actual win rate, and consensus_alignment measures agreement with the final winning consensus
+4. THE Server SHALL expose a /api/agents/performance endpoint returning performance metrics and reward scores for all agents
+5. WHEN fewer than 10 signals have been resolved for an agent, THE Agent_Performance_Tracker SHALL mark that agent's metrics as "insufficient data" and assign a default neutral score of 0.5
+6. THE Agent_Performance_Tracker SHALL update metrics within 60 seconds of a signal status change
+
+### Requirement 5: Competitive Model System and Leaderboard
+
+**User Story:** As a trader, I want agents to compete against each other with performance-based rankings, so that the best-performing models get more influence in the final synthesis.
+
+#### Acceptance Criteria
+
+1. THE Server SHALL maintain an Agent_Leaderboard ranking all 11 analysis agents (5 LLM + 6 algo) by their cumulative Reward_Function scores, updated after each signal resolution
+2. WHEN the Master_Agent synthesizes the final signal, THE Server SHALL apply Performance_Weights to each agent's vote, where the weight is proportional to that agent's current Reward_Function score relative to the average score across all agents
+3. THE Performance_Weight for an agent SHALL range from 0.5 (worst performer) to 2.0 (best performer), with the default weight of 1.0 applied when insufficient performance data exists
+4. THE Server SHALL expose a /api/agents/leaderboard endpoint returning the ranked list of agents with their scores, win rates, and current Performance_Weights
+5. THE Server SHALL conduct a Challenge_Round every 24 hours at market close (3:30 PM IST), evaluating all agents' predictions from that day against actual market outcomes and updating their Reward_Function scores
+6. WHEN a Challenge_Round completes, THE Server SHALL store the round results (date, per-agent scores, ranking changes) in the Database for historical tracking
+7. THE Client Model_Performance_Dashboard SHALL display the current leaderboard with rank, agent name, win rate, reward score, weight, and rank change from previous period
+
+### Requirement 6: Agent Computation Sandbox
+
+**User Story:** As a trader, I want each LLM agent to have access to computed analytics and strategy testing results, so that agents can reference backtested patterns and quantitative analysis rather than guessing.
+
+#### Acceptance Criteria
+
+1. WHEN an LLM_Agent is invoked, THE Agent_Sandbox SHALL compute and inject the following analytics into the Sandbox_Context: historical win rate of the current market pattern (based on similar VIX, PCR, and trend conditions from the last 90 days), average holding period for profitable trades in similar conditions, and optimal entry/exit levels based on recent support/resistance
+2. THE Agent_Sandbox SHALL provide each LLM_Agent with a pre-computed strategy backtest summary showing the performance of the agent's most recent 5 signal recommendations (entry, target, stop-loss, actual outcome, P&L)
+3. THE Agent_Sandbox SHALL include a volatility analysis section containing: current IV rank, IV percentile, historical volatility (20-day), realized vs implied volatility spread, and expected move for the current expiry
+4. THE Agent_Sandbox SHALL include a market regime classification (trending-bullish, trending-bearish, range-bound, high-volatility-expansion, volatility-contraction) computed from the last 20 sessions of price action and VIX behavior
+5. IF the Agent_Sandbox computation exceeds 5 seconds for any single analytics component, THEN THE Server SHALL skip that component, include a "[COMPUTATION TIMEOUT]" marker, and proceed with available results
+6. THE Agent_Sandbox SHALL include the agent's own historical performance metrics (win rate, average P&L, best/worst signal) so the agent can self-calibrate its confidence levels
+
+### Requirement 7: Mandatory Web Data Injection
+
+**User Story:** As a trader, I want every agent to always have current web-sourced market context regardless of the web search toggle setting, so that agents never operate on stale information.
+
+#### Acceptance Criteria
+
+1. THE Data_Injection_Service SHALL always inject a Web_Data_Package into every LLM_Agent prompt containing the latest market news headlines (top 5), current market sentiment summary, and any breaking news alerts, regardless of the user's web search toggle setting
+2. WHEN the web search toggle is enabled, THE Data_Injection_Service SHALL perform additional deep web searches specific to the user's prompt and append those results to the Web_Data_Package
+3. THE Web_Data_Package SHALL include global market pre-open/closing data (US futures, European indices, Asian markets) fetched from web sources at the start of each analysis run
+4. THE Web_Data_Package SHALL include the latest FII/DII provisional data if available from web sources, supplementing the NSE API data
+5. IF all web data sources fail, THEN THE Data_Injection_Service SHALL include a "[WEB DATA UNAVAILABLE - Using cached data from {timestamp}]" marker and inject the most recent cached web data
+6. THE Server SHALL refresh the base Web_Data_Package every 5 minutes during market hours and cache it for reuse across multiple analysis runs within the same refresh window
+
+### Requirement 8: Upgraded Agent System Prompts
+
+**User Story:** As a trader, I want each agent's system prompt to be brutally specific about using the injected real data, so that agents are forced to reference actual numbers and cannot fall back to generic advice.
+
+#### Acceptance Criteria
+
+1. THE Server SHALL update each LLM_Agent system prompt to include explicit instructions stating: "You MUST reference the exact numbers provided in the DATA BLOCK below. Do NOT hallucinate or estimate any prices, levels, or values. If a data point is marked [DATA UNAVAILABLE], state that explicitly rather than guessing."
+2. THE Server SHALL update StructBot's system prompt to require that all support/resistance levels, EMA values, and price targets reference the injected candle data and computed indicator values
+3. THE Server SHALL update QuantBot's system prompt to require that all PCR values, IV percentiles, max pain levels, and statistical calculations reference the injected options chain data
+4. THE Server SHALL update MacroBot's system prompt to require that all global market references (S&P 500, DXY, crude, gold, yields) use the exact values from the injected Web_Data_Package
+5. THE Server SHALL update ContrarianBot's system prompt to require that crowd positioning analysis references the injected OI change data and retail/institutional positioning numbers
+6. THE Server SHALL update SynthBot's system prompt to require that the signal aggregation table uses the exact bias and confidence values from the injected agent performance data
+7. WHEN an LLM_Agent response does not reference at least 3 specific numeric values from the injected data block, THE Server SHALL log a warning indicating potential data ignorance by that agent
+
+### Requirement 9: Historical Trade Performance Feedback to Agents
+
+**User Story:** As a trader, I want agents to learn from past signal outcomes, so that they can adjust their analysis based on what has actually worked and what has failed.
+
+#### Acceptance Criteria
+
+1. WHEN an LLM_Agent is invoked, THE Data_Injection_Service SHALL include a "PAST PERFORMANCE" section containing the last 10 resolved signals that this specific agent contributed to, showing: the agent's bias at the time, the final signal direction, the actual outcome (WIN/LOSS), and the P&L
+2. THE Data_Injection_Service SHALL include a performance summary for the agent stating: "Your recent accuracy: X% over last N signals. Your best-performing market condition: [condition]. Your worst-performing market condition: [condition]."
+3. WHEN an agent's recent accuracy (last 20 signals) drops below 40%, THE Data_Injection_Service SHALL include an explicit warning: "WARNING: Your recent accuracy is below 40%. Recalibrate your analysis. Consider being more conservative with confidence levels."
+4. WHEN an agent's recent accuracy (last 20 signals) exceeds 70%, THE Data_Injection_Service SHALL include a note: "Your recent accuracy is strong at X%. Maintain your analytical approach but remain vigilant for regime changes."
+5. THE Data_Injection_Service SHALL include the platform's overall signal accuracy and average P&L per signal so agents can benchmark their individual performance against the system average
+
+### Requirement 10: Model Performance Dashboard
+
+**User Story:** As a trader, I want a dedicated dashboard showing agent performance metrics, leaderboards, and competitive rankings, so that I can understand which agents are driving value and make informed configuration decisions.
+
+#### Acceptance Criteria
+
+1. THE Client SHALL provide a Model_Performance_Dashboard page accessible from the sidebar navigation
+2. THE Model_Performance_Dashboard SHALL display the Agent_Leaderboard as a ranked table showing: rank, agent name, agent type (LLM/Algo), win rate, total signals, reward score, current Performance_Weight, and rank change from previous period
+3. THE Model_Performance_Dashboard SHALL display a per-agent detail view (accessible by clicking an agent row) showing: accuracy over time chart, P&L contribution chart, confidence calibration chart (predicted confidence vs actual win rate), and the agent's last 20 signal outcomes
+4. THE Model_Performance_Dashboard SHALL display a Challenge_Round history section showing the results of the last 10 challenge rounds with per-agent scores and ranking changes
+5. THE Model_Performance_Dashboard SHALL display a system-wide performance summary showing: overall platform win rate, total P&L, best-performing agent this week, worst-performing agent this week, and average consensus accuracy
+6. THE Model_Performance_Dashboard SHALL auto-refresh every 60 seconds during market hours to reflect the latest performance data
+
+### Requirement 11: Performance-Based Master Synthesis Weighting
+
+**User Story:** As a trader, I want the Master Agent to weight each agent's opinion based on its track record, so that consistently accurate agents have more influence on the final signal than consistently wrong ones.
+
+#### Acceptance Criteria
+
+1. WHEN the Master_Agent synthesizes the final signal, THE Server SHALL include each agent's current Performance_Weight in the synthesis prompt so the Master_Agent can factor it into its decision
+2. THE Server SHALL compute a weighted consensus count where each agent's vote is multiplied by its Performance_Weight, and THE Master_Agent SHALL use this weighted count (not raw count) to determine if the minimum consensus threshold is met
+3. WHEN computing the final signal confidence, THE Server SHALL calculate a weighted average confidence where each agent's confidence is multiplied by its Performance_Weight divided by the sum of all weights
+4. THE Master_Agent system prompt SHALL be updated to include instructions: "Weight each agent's opinion by their Performance_Weight. An agent with weight 2.0 has proven twice as reliable as average. An agent with weight 0.5 has been consistently wrong. Factor these weights into your synthesis."
+5. IF all agents have default weights (insufficient performance data), THEN THE Server SHALL use equal weighting (1.0 for all agents) as in the current system
+
+### Requirement 12: Database Schema Extensions for Performance Tracking
+
+**User Story:** As a developer, I want the database to store all agent performance data, leaderboard history, and challenge round results, so that the performance system has persistent state across server restarts.
+
+#### Acceptance Criteria
+
+1. THE Database SHALL include an agent_performance table storing per-agent per-signal outcome records with columns: id, agent_id, signal_id, agent_bias, signal_direction, outcome (WIN/LOSS), pnl_contribution, confidence_at_signal, created_at
+2. THE Database SHALL include an agent_metrics table storing computed aggregate metrics with columns: id, agent_id, time_window (7d/30d/all), win_rate, total_signals, correct_calls, avg_win_confidence, avg_loss_confidence, pnl_contribution, reward_score, performance_weight, updated_at
+3. THE Database SHALL include a challenge_rounds table storing daily challenge results with columns: id, round_date, results (JSON containing per-agent scores and rankings), created_at
+4. THE Database SHALL include a price_series table storing OHLCV candle data with columns: id, symbol, interval (1m/5m/15m/1h), open, high, low, close, volume, timestamp
+5. THE Database SHALL include indexes on agent_performance(agent_id, created_at), agent_metrics(agent_id, time_window), and price_series(symbol, interval, timestamp) for query performance
+6. WHEN the Server starts, THE Database migration system SHALL create these new tables if they do not exist, preserving all existing tables and data
+
+### Requirement 13: Price Series Data Collection
+
+**User Story:** As a developer, I want the system to continuously collect and store price series data during market hours, so that technical indicators can be computed from real historical data.
+
+#### Acceptance Criteria
+
+1. WHEN market hours begin (9:15 AM IST), THE Price_Series_Store SHALL start collecting 1-minute OHLCV candles for NIFTY 50 and BANK NIFTY from the Market_Data_Service
+2. THE Price_Series_Store SHALL aggregate 1-minute candles into 5-minute, 15-minute, and hourly candles using standard OHLCV aggregation rules (first open, highest high, lowest low, last close, sum of volumes)
+3. THE Price_Series_Store SHALL persist candle data to the Database every 5 minutes to prevent data loss on server restart
+4. WHEN the Server starts during market hours, THE Price_Series_Store SHALL load the most recent candle data from the Database and resume collection from the last stored timestamp
+5. THE Price_Series_Store SHALL retain at least 5 trading days of 1-minute data, 20 trading days of 5-minute data, 60 trading days of 15-minute data, and 200 trading days of hourly data, pruning older records daily
+6. IF the Market_Data_Service fails to provide price data for more than 2 consecutive minutes, THEN THE Price_Series_Store SHALL log a warning and interpolate the missing candle using the last known price as OHLC with zero volume
+

@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+
+# Database files
+server/db/alphadesk.db
+server/db/alphadesk.db-wal
+server/db/alphadesk.db-shm
+
+# Environment
+.env
+.env.local
+.env.production
+
+# Build output
+client/dist/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+*.swp
+*.swo
+
+# Logs
+*.log
+
+# Test coverage
+coverage/
