@@ -278,6 +278,17 @@ button {
   border-color: transparent;
   color: var(--text-2);
 }
+.btn.sm,
+.chip {
+  position: relative;
+}
+/* Visually compact controls keep a ≥44 px touch target. */
+.btn.sm::after,
+.chip::after {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
+}
 .btn.sm {
   min-height: 36px;
   padding: 0 var(--s3);

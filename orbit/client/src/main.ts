@@ -4,6 +4,7 @@ import App from './App.svelte';
 import { applyTheme, store } from './lib/store.svelte.ts';
 
 applyTheme(store.theme);
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => applyTheme(store.theme));
 store.start();
 
 mount(App, { target: document.getElementById('app')! });

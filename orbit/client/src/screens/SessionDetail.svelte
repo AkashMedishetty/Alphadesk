@@ -72,11 +72,12 @@
     await store.optimistic('sessions', id, { state: 'stopped' }, () => store.api<AgentSession>('POST', `/sessions/${id}/stop`), 'Could not stop session');
   }
 
+  const SOURCE: Record<AgentSession['source'], string> = { orbit: 'Orbit agent', 'claude-code': 'Claude Code', external: 'External' };
   const KIND_LABEL: Record<SessionLogLine['kind'], string> = { status: '•', text: '›', tool: '⚙', tool_result: '↳', error: '!', user: 'you' };
 </script>
 
 <div class="screen sd">
-  <BackHead title={s?.title ?? 'Session'} sub={s ? `${s.source} · ${s.costUsd != null ? '$' + s.costUsd.toFixed(2) : ''}` : undefined} fallback="/sessions">
+  <BackHead title={s?.title ?? 'Session'} sub={s ? `${SOURCE[s.source]} · ${s.costUsd != null ? '$' + s.costUsd.toFixed(2) : ''}` : undefined} fallback="/sessions">
     {#snippet actions()}
       {#if s}<span class="pill {SESSION_TONE[s.state]}">{#if s.state === 'running'}<span class="dot accent pulse"></span>{/if}{s.state}</span>{/if}
     {/snippet}
