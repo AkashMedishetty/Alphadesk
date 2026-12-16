@@ -234,6 +234,5 @@ export function seedDemo(ctx: HubContext, opts: { db?: DatabaseSync; force?: boo
   store.put('notices', { level: 'success', title: 'Spice Route confirmed 320 covers', href: `/events/${sangeet.id}`, read: true, createdAt: rel(-280) });
   store.put('notices', { level: 'info', title: 'Lumen sent run of show v3', href: '/inbox', read: false, createdAt: rel(-600) });
 
-  void s2;
   return true;
 }

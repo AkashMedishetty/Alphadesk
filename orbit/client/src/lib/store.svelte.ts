@@ -381,6 +381,14 @@ class OrbitStore {
       case 'helper.request':
         return;
       default: {
+        // A brand-new unread notice → in-app toast (Web Push covers the app-closed case).
+        if (msg.t === 'upsert' && msg.c === 'notices' && !this.db.notices[msg.item.id]) {
+          const n = msg.item as Notice;
+          if (!n.read && Date.now() - Date.parse(n.createdAt) < 120_000) {
+            const href = n.href;
+            this.toast(n.level, n.title, href ? { label: 'Open', run: () => void import('./router.svelte.ts').then((m) => m.router.go(href)) } : undefined);
+          }
+        }
         const next = applyMsg(this.db, msg);
         if (next !== this.db) {
           this.db = next;

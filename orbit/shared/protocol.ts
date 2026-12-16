@@ -265,7 +265,9 @@ export type HelperAction = 'notify' | 'clipboard.set' | 'clipboard.get' | 'open_
 // All REST endpoints live under /api, JSON in/out, auth: `Authorization: Bearer <deviceToken>`
 // (WebSocket: /ws?token=<deviceToken>). Errors: { error: string } with 4xx/5xx.
 //
-// POST   /api/pair/start            {name, kind, platform}            -> {pairingId, code}   (no auth; code shown on an already-paired device or hub console)
+// POST   /api/pair/start            {name, kind, platform}            -> {pairingId, expiresAt}   (no auth; the 6-digit code is NOT
+//                                                                      returned — it is shown as an urgent Notice on already-paired devices and on the
+//                                                                      hub console; the new device asks the user to type it in)
 // POST   /api/pair/complete         {pairingId, code}                 -> {deviceToken, device, user}
 // POST   /api/bootstrap             {ownerName, deviceName, kind, platform, setupSecret}
 //                                                                      -> {deviceToken, device, user}   (only when no users exist)
@@ -277,11 +279,22 @@ export type HelperAction = 'notify' | 'clipboard.set' | 'clipboard.get' | 'open_
 // PATCH  /api/inbox/:id             {read?, eventId?, vendorId?}
 // POST   /api/approvals/:id/decide  {decision:'approve'|'reject', editedText?} -> Approval
 // GET    /api/sessions/:id/log      ?after=<iso>                     -> SessionLogLine[]
-// POST   /api/sessions              {title, goal}                     -> AgentSession   (creates an approval first unless owner auto-approves)
+// POST   /api/sessions              {title, goal, autoApprove?}       -> 202 Approval (kind 'agent_session', pending)
+//                                                                      | 201 AgentSession (owner with autoApprove:true starts immediately)
 // POST   /api/sessions/:id/message  {text}                            -> {ok:true}
 // POST   /api/sessions/:id/stop                                       -> AgentSession
-// POST   /api/devices/:id/action    {action: HelperAction, args}      -> {requestId} | Approval (for 'run')
+// POST   /api/devices/:id/action    {action: HelperAction, args}      -> {requestId, ok, result} | 202 Approval (for 'run')
+//                                                                      (409 helper offline, 504 helper error/timeout)
+// PATCH  /api/devices/:id           {name?, userId?}                  -> Device   (owner only; reassign a paired device to a user)
+// DELETE /api/devices/:id                                             -> {ok:true} (owner only; revokes its tokens)
+// GET    /api/users                                                   -> User[]
+// POST   /api/users                 {name, role}                      -> User     (owner only; then PATCH a device's userId to it)
+// PATCH  /api/users/:id             {name?, role?}                    -> User     (owner only)
+// GET    /api/clipboard                                               -> {text, deviceId?, at}   (latest clipboard pushed by a helper)
+// POST   /api/clipboard             {text, deviceId?}                 -> {ok, sent: ID[], failed: ID[]}  (clipboard.set to helper(s))
+// POST   /api/notices/read-all                                        -> {ok, count}
+// GET    /api/:collection?limit=n   any collection (read-only for inbox, approvals, commands, sessions, devices)
 // POST   /api/push/subscribe        PushSubscriptionJSON              -> {ok:true}
 // GET    /api/push/vapid                                              -> {publicKey}
-// GET    /api/health                                                  -> {ok:true, version, mockAI, uptimeS}
+// GET    /api/health                                                  -> {ok:true, version, mockAI, uptimeS, setup}  (setup: owner exists)
 // GET|POST /webhooks/whatsapp       Meta WhatsApp Cloud API webhook (verify + inbound)

@@ -6,7 +6,8 @@
     "test": "vitest run",
     "dev": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "seed": "tsx --disable-warning=ExperimentalWarning src/core/seed-cli.ts"
   },
   "license": "ISC",
   "type": "module",

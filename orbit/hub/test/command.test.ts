@@ -119,3 +119,39 @@ describe('collection REST', () => {
     expect(api.statusCode).toBe(404);
   });
 });
+
+describe('static client', () => {
+  it('serves client/dist with SPA fallback and long-cache assets', async () => {
+    const { mkdirSync, writeFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const { createHub } = await import('../src/core/app.ts');
+    const { createLogger } = await import('../src/util/log.ts');
+    const { fakeIntegrations, fakeOrchestratorFactory, tempDir, testConfig } = await import('./helpers.ts');
+    const dir = tempDir();
+    const dist = join(dir, 'dist');
+    mkdirSync(join(dist, 'assets'), { recursive: true });
+    writeFileSync(join(dist, 'index.html'), '<!doctype html><title>Orbit</title>');
+    writeFileSync(join(dist, 'assets', 'app-abc123.js'), 'console.log(1)');
+    const hub = await createHub({
+      config: testConfig(join(dir, 'data')),
+      createOrchestrator: fakeOrchestratorFactory(),
+      createIntegrations: fakeIntegrations,
+      log: createLogger('silent'),
+      clientDist: dist,
+    });
+    try {
+      const root = await hub.app.inject({ method: 'GET', url: '/' });
+      expect(root.body).toContain('<title>Orbit</title>');
+      const deep = await hub.app.inject({ method: 'GET', url: '/approvals/abc' });
+      expect(deep.statusCode).toBe(200);
+      expect(deep.body).toContain('<title>Orbit</title>');
+      expect(deep.headers['cache-control']).toBe('no-cache');
+      const asset = await hub.app.inject({ method: 'GET', url: '/assets/app-abc123.js' });
+      expect(asset.headers['cache-control']).toContain('immutable');
+      expect((await hub.app.inject({ method: 'GET', url: '/assets/missing.js' })).statusCode).toBe(404);
+      expect((await hub.app.inject({ method: 'GET', url: '/api/nope/a/b' })).statusCode).toBe(401);
+    } finally {
+      await hub.stop();
+    }
+  });
+});

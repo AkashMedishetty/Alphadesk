@@ -49,6 +49,7 @@ export interface Bus {
   commandDelta(commandId: ID, text: string): void;
   commandStep(commandId: ID, step: Omit<CommandStep, 'at'>): void;
   setCommandState(commandId: ID, state: Command['state'], patch?: Partial<Command>): void;
+  /** Persists the line, sends session.log to subscribed clients, and appends it to the session's `recent` (last 6). */
   sessionLog(line: Omit<SessionLogLine, 'at'> & { at?: string }): void;
 }
 
@@ -67,6 +68,12 @@ export interface Approvals {
     eventId?: ID;
     requestedBy?: Approval['requestedBy'];
   }): Approval;
+  /**
+   * Hub core registers defaults (only if no module registered one first) for:
+   * 'agent_session' payload {title, goal} → orchestrator.sessions.start (sets payload.sessionId),
+   * 'run_on_device' payload {deviceId, args} → helpers.request(deviceId,'run',args),
+   * 'delete' payload {collection, id} → store.remove. request() also appends the id to command.approvalIds.
+   */
   registerExecutor(kind: ApprovalKind, exec: ApprovalExecutor): void;
 }
 

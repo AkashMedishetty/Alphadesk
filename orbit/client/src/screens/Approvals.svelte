@@ -22,11 +22,11 @@
       <h1>Approvals</h1>
     </div>
     <p class="lede muted">Orbit prepares — you decide. Nothing goes out until you approve it.</p>
-    <div class="chips" role="tablist">
-      <button class="chip" role="tab" aria-selected={tab === 'pending'} aria-pressed={tab === 'pending'} onclick={() => (tab = 'pending')}>
+    <div class="chips">
+      <button class="chip" aria-pressed={tab === 'pending'} onclick={() => (tab = 'pending')}>
         Pending{#if pending.length}<span class="badge">{pending.length}</span>{/if}
       </button>
-      <button class="chip" role="tab" aria-selected={tab === 'history'} aria-pressed={tab === 'history'} onclick={() => (tab = 'history')}>History</button>
+      <button class="chip" aria-pressed={tab === 'history'} onclick={() => (tab = 'history')}>History</button>
     </div>
 
     {#if list.length}
