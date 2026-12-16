@@ -48,15 +48,15 @@ describe('DNS codec', () => {
   });
 
   it('follows compression pointers', () => {
-    // answer: PTR _ipp._tcp.local → "Lab._ipp._tcp.local" written as "Lab" + pointer to offset 12
-    const head = [0, 0, 0x84, 0, 0, 0, 0, 1, 0, 0, 0, 0];
-    const name = [4, ...Buffer.from('_ipp'), 4, ...Buffer.from('_tcp'), 5, ...Buffer.from('local'), 0]; // at 12
-    const rr = [0xc0, 12, 0, 12, 0, 1, 0, 0, 0x11, 0x94]; // name ptr, type PTR, class IN, ttl 4500
+    // 1 question "_ipp._tcp.local" at offset 12, then an answer whose name and PTR target point back to it
+    const head = [0, 0, 0x84, 0, 0, 1, 0, 1, 0, 0, 0, 0];
+    const qname = [4, ...Buffer.from('_ipp'), 4, ...Buffer.from('_tcp'), 5, ...Buffer.from('local'), 0];
+    const question = [...qname, 0, 12, 0, 1];
     const rdata = [3, ...Buffer.from('Lab'), 0xc0, 12];
-    const pkt = Uint8Array.from([...head, ...name.map(() => 0).slice(0, 0), ...name, ...rr, 0, rdata.length, ...rdata]);
-    // the "name" bytes sit at offset 12 but the header says 0 questions — valid: pointers may target any offset
-    const m = decodeDns(pkt.slice(0, 12).length ? Uint8Array.from([...head.slice(0, 12), ...name, ...rr, 0, rdata.length, ...rdata]) : pkt);
-    expect(m.answers[0]).toMatchObject({ name: '_ipp._tcp.local', data: { type: 'PTR', target: 'Lab._ipp._tcp.local' } });
+    const answer = [0xc0, 12, 0, 12, 0, 1, 0, 0, 0x11, 0x94, 0, rdata.length, ...rdata];
+    const m = decodeDns(Uint8Array.from([...head, ...question, ...answer]));
+    expect(m.questions[0]).toEqual({ name: '_ipp._tcp.local', type: RR.PTR, unicastResponse: false });
+    expect(m.answers[0]).toMatchObject({ name: '_ipp._tcp.local', ttl: 4500, data: { type: 'PTR', target: 'Lab._ipp._tcp.local' } });
   });
 
   it('rejects malformed messages', () => {

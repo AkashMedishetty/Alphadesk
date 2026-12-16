@@ -250,6 +250,8 @@ export class AttendeeIndex {
     const q = normText(rawQ);
     const qTokens = q ? q.split(' ') : [];
     const rawLower = rawQ.toLowerCase();
+    // only queries containing a digit are treated as (partial) attendee codes
+    const looksLikeCode = rawLower.length >= 2 && /\d/.test(rawLower);
     const filterOk = (e: IndexEntry) =>
       (!cat || e.category === cat) && (o.checkedIn === undefined || (e.rec.checkedInAt !== null) === o.checkedIn);
 
@@ -263,7 +265,7 @@ export class AttendeeIndex {
       if (!filterOk(e)) continue;
       let score = 0;
       if (e.code === rawLower) score += 1000;
-      else if (rawLower.length >= 2 && e.code.startsWith(rawLower)) score += 60;
+      else if (looksLikeCode && e.code.startsWith(rawLower)) score += 60;
       let ok = true;
       for (const t of qTokens) {
         let s = 0;
