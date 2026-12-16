@@ -225,6 +225,31 @@ export function createDemo(host: DemoHost) {
     if (cur) host.put('commands', { ...cur, steps: [...cur.steps, { at: new Date().toISOString(), kind, label }] });
   };
 
+  // Tiny demo-only time parser: "in 20 min", "in 2 hours", "at 4pm", "at 16:30", "tomorrow at 9am".
+  const WHEN_RE = /\s*\b(?:(?:tomorrow\s+)?at\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?(?:\s+tomorrow)?|in\s+\d+\s*(?:min(?:ute)?s?|h(?:ou)?rs?|hours?)|tomorrow)\b/i;
+  function parseWhen(text: string): { at: Date; label: string } {
+    const now = new Date();
+    const t = text.toLowerCase();
+    const rel = t.match(/\bin\s+(\d+)\s*(min(?:ute)?s?|h(?:ou)?rs?|hours?)\b/);
+    if (rel) {
+      const n = Number(rel[1]); const mins = /^h/.test(rel[2]) ? n * 60 : n;
+      return { at: new Date(now.getTime() + mins * 60_000), label: `in ${n} ${/^h/.test(rel[2]) ? (n === 1 ? 'hour' : 'hours') : (n === 1 ? 'minute' : 'minutes')}` };
+    }
+    const abs = t.match(/\bat\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/);
+    const tomorrow = /\btomorrow\b/.test(t);
+    if (abs) {
+      let h = Number(abs[1]); const m = Number(abs[2] ?? 0);
+      if (abs[3] === 'pm' && h < 12) h += 12;
+      if (abs[3] === 'am' && h === 12) h = 0;
+      const at = new Date(now); at.setHours(h, m, 0, 0);
+      if (tomorrow || at.getTime() <= now.getTime()) at.setDate(at.getDate() + 1);
+      const day = at.getDate() === now.getDate() ? 'today' : 'tomorrow';
+      return { at, label: `${day} at ${at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` };
+    }
+    if (tomorrow) { const at = new Date(now); at.setDate(at.getDate() + 1); at.setHours(9, 0, 0, 0); return { at, label: 'tomorrow at 9:00 AM' }; }
+    return { at: new Date(now.getTime() + 3600_000), label: 'in an hour' };
+  }
+
   async function runCommand(cmd: Command) {
     const t = cmd.text.toLowerCase();
     await sleep(250);
@@ -235,9 +260,11 @@ export function createDemo(host: DemoHost) {
     const approvalIds: ID[] = [];
     if (/remind/.test(t)) {
       step(cmd.id, 'tool', 'Created reminder');
-      const r: Reminder = { id: id('m'), userId: 'u1', text: cmd.text.replace(/^remind me (to )?/i, ''), dueAt: new Date(Date.now() + 3600_000).toISOString(), done: false, createdAt: new Date().toISOString() };
+      const when = parseWhen(cmd.text);
+      const text = cmd.text.replace(/^remind me (to )?/i, '').replace(WHEN_RE, '').replace(/\s+/g, ' ').trim().replace(/^to\s+/i, '');
+      const r: Reminder = { id: id('m'), userId: 'u1', text, dueAt: when.at.toISOString(), done: false, createdAt: new Date().toISOString() };
       host.put('reminders', { ...r, text: r.text.charAt(0).toUpperCase() + r.text.slice(1) });
-      answer = `Done — I’ll remind you **in an hour**: “${r.text}”.`;
+      answer = `Done — I’ll remind you **${when.label}**: “${r.text}”.`;
     } else if (/whatsapp|message|draft|late/.test(t)) {
       patchCmd(cmd.id, { state: 'acting' });
       step(cmd.id, 'tool', 'Looked up vendor contact');
