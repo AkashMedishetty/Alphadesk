@@ -1,0 +1,266 @@
+{
+ "a4-blank": {
+  "bytes": 1574,
+  "sha256": "25bedd8c218fdbc3e5e153cda1c0392d0f5b86ea27086a4f01394d1db65389bb"
+ },
+ "a4-full-black": {
+  "bytes": 1763,
+  "sha256": "67f0eef5def28ef3ba700931a1755ed4f5569abecd60b4a6b1aa180e4b96d7cb"
+ },
+ "a4-pixel-0-0": {
+  "bytes": 1581,
+  "sha256": "b4d2d513837da0c28c5227019e46f5f2d012fc769ee50ce360027fa770616266"
+ },
+ "a4-pixel-777-4321": {
+  "bytes": 1581,
+  "sha256": "3ace0d6b0840ef3bdb631a598573d50b3a2b60b290576060ca44bb2f17e57481"
+ },
+ "a4-pixel-last": {
+  "bytes": 1579,
+  "sha256": "2480f10f55e2a9c6c385833f4e66817cf568eef97c4dc881c9971a40974c9a4f"
+ },
+ "a4-square": {
+  "bytes": 1611,
+  "sha256": "4d355c745cbed897b7f13a6164e1d0b0e4083e11c2ef682f5d5d02d68ab5e947"
+ },
+ "a4-badge": {
+  "bytes": 9449,
+  "sha256": "0daf0a88b59054d503c55d8f01c4d76b4bde9ce7fff4cbd50067bfe7961c6943"
+ },
+ "a4-raster-larger": {
+  "bytes": 1709,
+  "sha256": "dbf376f1f68b7ea3f1d07644fef6cd0740df4af97e18d54a040aad4bfe9ec480"
+ },
+ "a4-raster-wider-badge": {
+  "bytes": 9421,
+  "sha256": "8ce4677e157eef329fa25ac69264fd1ae50b4d7eca984417c4c05f68a0ae94ab"
+ },
+ "a6-raster-wider-gray-rot": {
+  "bytes": 29848,
+  "sha256": "6e0da8da94ecdc99af5234fd111fe29e704067766b234963edcf7c84e6989825"
+ },
+ "a4-raster-smaller": {
+  "bytes": 7929,
+  "sha256": "4f4fbe55f4a764ee5fb51747b491333752c1f300a6cc579e892aaa4126a572b3"
+ },
+ "size-A4": {
+  "bytes": 9434,
+  "sha256": "29e489bd03254a926e5d53a4ab842660671ffbeadf880d5fbc0ea4baaaf2a4f9"
+ },
+ "size-Letter": {
+  "bytes": 9537,
+  "sha256": "01f27b0b5a7e5d9438c943e7ec60442fe446fded868a8cfaafe6530836a4a72a"
+ },
+ "size-Legal": {
+  "bytes": 10048,
+  "sha256": "2249d33b17566853a47f1621b6650a557268ca50a3e6a7658334f149bbd6aea1"
+ },
+ "size-B5": {
+  "bytes": 8116,
+  "sha256": "7365ba5510feb5722f835455a3229ceadd1e8f4461cfc550605683570c399be2"
+ },
+ "size-EnvMonarch": {
+  "bytes": 5146,
+  "sha256": "e3be779eafc2bec59e71b25a7c75d61e648b48240e5a8d255730ca24116930c2"
+ },
+ "size-EnvDL": {
+  "bytes": 5627,
+  "sha256": "d669faedf32bc1d50c00a5938cad9671b407725b4631ada7e3fcb7ecf3c700db"
+ },
+ "size-EnvC5": {
+  "bytes": 7521,
+  "sha256": "9e898b9290a2b20964ca7a47d58dac584dfd7cd60bc8bcd286d42a048838bb14"
+ },
+ "size-Com10Envelope": {
+  "bytes": 5616,
+  "sha256": "d9ee780db544eacd39f0a321d39a4861ad1daa808aba12c17dd3dc5faa4f6593"
+ },
+ "size-A5": {
+  "bytes": 6855,
+  "sha256": "1bf51413087e8924f62513f3da018752a4afa3b6484436219bf5f4b3a99a6781"
+ },
+ "size-Postcard": {
+  "bytes": 4993,
+  "sha256": "581d574b123b90e1942fac4392efa942508da4be32d711c3c99075ae6836caa8"
+ },
+ "size-16K": {
+  "bytes": 8442,
+  "sha256": "d07d929a335ab1f0a846d3078024c960e8701caa6992d665d8122f2b073549f8"
+ },
+ "size-Big16K": {
+  "bytes": 8898,
+  "sha256": "0db889018f7b925f0b9b4ecc9d7596a78c339cb33a04aa69adf7be84e2b81868"
+ },
+ "size-32K": {
+  "bytes": 6273,
+  "sha256": "26f9e77f908e2f78952145de95fae87460b8e1a64c3e5e63007530d9ba1ac0c8"
+ },
+ "size-Big32K": {
+  "bytes": 6486,
+  "sha256": "9f08be3654decad8a55a56d26770ad2c520fa8f125974390be8c54f40127d4b7"
+ },
+ "size-A6": {
+  "bytes": 5098,
+  "sha256": "6fa66b7d384dd94888fadf1b0ff9c66f831944776d3cb45d54cea186206b3e96"
+ },
+ "size-ISOB5": {
+  "bytes": 8082,
+  "sha256": "2ef791a2c2c9348ad79c3932dd5768601c3c71adee64b257d06cc943367cfadb"
+ },
+ "size-Executive": {
+  "bytes": 8476,
+  "sha256": "65a4c206b38b230915c3799dd213003a3d62f250ea3067c995ded451d1d678e5"
+ },
+ "size-Folio": {
+  "bytes": 10052,
+  "sha256": "c8026e4890a998a1f3000ea70d8e1d4eaeb21c2e44616af0d2132734612e6ca0"
+ },
+ "size-Statement": {
+  "bytes": 6523,
+  "sha256": "d001e6512d8f9b4d8297d84165649c6e4b839d633f409299cd2a8fa74c9638e1"
+ },
+ "size-EnvC6": {
+  "bytes": 5597,
+  "sha256": "f2ca65948bb31a628e4eb1de2464053d4162fbd00c65cd2dbbff149ede15b3fb"
+ },
+ "size-ZL": {
+  "bytes": 6203,
+  "sha256": "ef5e57dde80c547ab4f43a9ee4122ab2b62d257d702da31b00a3ad6c23311e06"
+ },
+ "size-B6": {
+  "bytes": 6064,
+  "sha256": "924892706b6c8ac412593de0768bb53c2890be64cd08b741ed32ebfc53226d6e"
+ },
+ "size-Oficio": {
+  "bytes": 9949,
+  "sha256": "df158a73d31e1c803870362315cc933c873f990ff12e2469737ab582b67f5530"
+ },
+ "size-JapanesePostcard": {
+  "bytes": 6670,
+  "sha256": "b242d8741c34d6174920537f86aae0d1315a285493012ae8224130f432d7bfa7"
+ },
+ "size-Yougata4": {
+  "bytes": 5594,
+  "sha256": "d152cef32c55d39a0e7aeb60a9de0db8182035a3a19f154c309bf37287e25780"
+ },
+ "size-Younaga3": {
+  "bytes": 6106,
+  "sha256": "fc4cca021a9556faa5e9640ac9b263d83f99f3a78d687134e01472d5308ef338"
+ },
+ "size-Nagagata3": {
+  "bytes": 6193,
+  "sha256": "dacf303f559d1a558e50ae8801fd89b9c1d6534c7063cc035e4a1a8358bfb420"
+ },
+ "size-Yougata2": {
+  "bytes": 5706,
+  "sha256": "7bc2216434877c7bc45f0fd50809e04abf7e8e6827fa458d4734cf55aabefd4d"
+ },
+ "custom-100x150": {
+  "bytes": 4925,
+  "sha256": "dbffff937b506bba312ab7780270e08fd36f53885ee747031ee310d3813bc884"
+ },
+ "custom-100x158": {
+  "bytes": 5083,
+  "sha256": "ace416257c7c5863e9642f1380843e41aee0ef2d415757628ecf3d44f2a493cb"
+ },
+ "custom-80x200": {
+  "bytes": 4492,
+  "sha256": "6073eba18c6c21b22cbd78d4227fb9a2a0cfb9418a16f3a51e0151c14cc2fabd"
+ },
+ "custom-min": {
+  "bytes": 3993,
+  "sha256": "186da13ff170d506bbd2bc12fead9ba8cbb0aed36d654ef27c90c9a4cecb00b3"
+ },
+ "custom-max": {
+  "bytes": 10195,
+  "sha256": "9db8c68dd9ef6dd6137a654510055a349ed629dc48c958eea756a76201c4e023"
+ },
+ "custom-297x420pt": {
+  "bytes": 5089,
+  "sha256": "451c8ff1f6152a7a96ad1191f1ba13b8130012e33db7028de38d37d5b0595004"
+ },
+ "media-Plain": {
+  "bytes": 5110,
+  "sha256": "b50b4d97728db7ef01cd428575d64df981a21a016aae25a00390b76370668eb0"
+ },
+ "media-Thick": {
+  "bytes": 5110,
+  "sha256": "12e6808ae8742bf4f0aa4a09ca68da922caffd58939bf6436be92af5cf183995"
+ },
+ "media-Envelope": {
+  "bytes": 5110,
+  "sha256": "e7d537f29e76581e885b1432ebd7ea8fc6ac588a89947f7f57698fc0064ab9b8"
+ },
+ "media-Transparency": {
+  "bytes": 5110,
+  "sha256": "65c16c1264c60824b162912b41d0fa7ba4b8f7090611847ad829b708f0c16612"
+ },
+ "media-Cardstock": {
+  "bytes": 5110,
+  "sha256": "3945b6912f3186fdf1d442db01301c33c02db8d43b3118174a777c252c22d44f"
+ },
+ "media-Tissue": {
+  "bytes": 5110,
+  "sha256": "1e07667ad2ec343b3e6fd7325c89bc38841bdefcec7b29fb9bf69090fc28547a"
+ },
+ "media-Label": {
+  "bytes": 5110,
+  "sha256": "96a55e26f8a518136684dbcf214a7daed2911c62d00de3879741f847b40a8a5e"
+ },
+ "density-0": {
+  "bytes": 5129,
+  "sha256": "20e3e19238fcf1a49b528f31ffadf08bd19d3c1f815dfb026ea2af8f8d21693a"
+ },
+ "density-4": {
+  "bytes": 5129,
+  "sha256": "e2fa677ae580434f920c3250edf681b3040f3cca4f570be79b7d9c6246b87674"
+ },
+ "toner-save": {
+  "bytes": 5129,
+  "sha256": "20e3e19238fcf1a49b528f31ffadf08bd19d3c1f815dfb026ea2af8f8d21693a"
+ },
+ "copies-2": {
+  "bytes": 5148,
+  "sha256": "2900604b6acaefb922a6e9dfcc02b57c1a430785f35ca74050e6123cd9101ce4"
+ },
+ "copies-3": {
+  "bytes": 9513,
+  "sha256": "3188bc23c449b1604e68e42626d1af7baba9ad3976bc331651be2301f1e85d1e"
+ },
+ "copies-250": {
+  "bytes": 5148,
+  "sha256": "b7f4ab76fe0f5c8d7de68383fcdb6af08867a56723ef5cfd8b7fb6b021172d6a"
+ },
+ "two-pages": {
+  "bytes": 10806,
+  "sha256": "6add7b6e1b31de14b8d009551a010c6b026686b0db559bd53e69d302e7141fb5"
+ },
+ "three-pages-blank-middle": {
+  "bytes": 10849,
+  "sha256": "15d955ee243828993cbdf13d7178dccd446fd4338163792309b8d2b8303ca6de"
+ },
+ "gray-a6": {
+  "bytes": 30327,
+  "sha256": "c5763196d3fdffa33cae59eeeb4bf9deccaf0dcbec3731b5aea6d3f3a9967ce2"
+ },
+ "gray-a4-rotated": {
+  "bytes": 46250,
+  "sha256": "a308f6cfc20ef87463dc48d38c5b98c4591371e3e92f84f2495a9b3ccddf550d"
+ },
+ "gray-a5-negative": {
+  "bytes": 37779,
+  "sha256": "7fcb5fbd143fc6c96decf8c7e76f231238dc33a1118ff71a8564a42ca1019577"
+ },
+ "gray-custom-rot-neg": {
+  "bytes": 28936,
+  "sha256": "f2955e4af08221508b105724f73c60395c5c72d6095257bfbcb6438889d3196d"
+ },
+ "badge-a6-rotated": {
+  "bytes": 5104,
+  "sha256": "b1cfeaf30b3ef656a437b84fdcce7323dc155d42c2a8cc490f41e4710d996ece"
+ },
+ "noise-a6": {
+  "bytes": 25717,
+  "sha256": "0a103455a2828ae64664db72bac90eb52eaff0c611662793d1af40ac26551752"
+ }
+}

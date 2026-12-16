@@ -1,0 +1,26 @@
+{
+  "name": "@orbit/pantum-driver",
+  "version": "0.1.0",
+  "description": "Open, isomorphic (browser + Node) USB page-language encoder and transports for the Pantum BP2300/BP2310 series mono lasers. Black-box interoperable implementation; no Pantum code.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./webusb": "./src/transport/webusb.ts",
+    "./node": "./src/transport/node-lp.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "fixtures": "tsx scripts/gen-fixtures.ts",
+    "differential": "tsx scripts/differential.ts",
+    "print": "tsx scripts/print-test-page.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
