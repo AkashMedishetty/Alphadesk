@@ -96,12 +96,20 @@ interface Entry<T> {
   all: string[];
   code: string;
   full: string;
+  /** folded "first last" used for stable, locale-free tie-breaking (localeCompare is ~20x slower). */
+  sort: string;
 }
 
 export class AttendeeIndex<T extends Searchable> {
   private entries: Entry<T>[] = [];
   private byId = new Map<string, number>();
   private last: { q: string; idx: number[] } | null = null;
+  /** Distinct tokens of all entries, for the typo pass (stale tokens after edits are harmless). */
+  private vocab = new Set<string>();
+
+  private vocabulary(): Set<string> {
+    return this.vocab;
+  }
 
   constructor(items: T[] = []) {
     this.setAll(items);
@@ -121,6 +129,7 @@ export class AttendeeIndex<T extends Searchable> {
       all: [...name, ...tokenize(item.company ?? ''), ...email, code],
       code,
       full: name.join(' '),
+      sort: fold(`${item.first} ${item.last}`),
     };
   }
 
@@ -128,6 +137,8 @@ export class AttendeeIndex<T extends Searchable> {
     this.entries = items.map((i) => this.make(i));
     this.byId = new Map(this.entries.map((e, i) => [e.item.id, i]));
     this.last = null;
+    this.vocab = new Set();
+    for (const e of this.entries) for (const t of e.all) this.vocab.add(t);
   }
 
   upsert(item: T): void {
@@ -137,6 +148,7 @@ export class AttendeeIndex<T extends Searchable> {
       this.entries.push(this.make(item));
     } else this.entries[i] = this.make(item);
     this.last = null;
+    for (const t of this.entries[this.byId.get(item.id)!]!.all) this.vocab.add(t);
   }
 
   /** All items in insertion order. */
@@ -170,46 +182,80 @@ export class AttendeeIndex<T extends Searchable> {
     const qKey = qTokens.join(' ');
     const compact = qKey.replace(/ /g, '');
 
-    // Narrow from the previous result set when the user just typed more characters.
+    // Narrow from the previous result set when the user just typed more characters: every old
+    // token is then a prefix of the token at the same position, so the new matches ⊆ old matches.
     let candidates: number[] | null = null;
-    if (this.last && qKey.startsWith(this.last.q) && this.last.q.length > 0 && !qKey.slice(this.last.q.length).includes(' ')) {
-      // Only valid if the previous query's tokens are each still prefixes of the new ones (true when we only appended).
-      candidates = this.last.idx;
-    }
+    if (this.last && this.last.q.length > 0 && qKey.startsWith(this.last.q)) candidates = this.last.idx;
 
     const strict: number[] = [];
-    const scores = new Map<number, number>();
-    const scan = candidates ?? this.entries.map((_, i) => i);
-    for (const i of scan) {
+    const top = new TopK<Entry<T>>(limit);
+    const scan = candidates ?? null;
+    const n = scan ? scan.length : this.entries.length;
+    for (let k = 0; k < n; k++) {
+      const i = scan ? scan[k]! : k;
       const e = this.entries[i]!;
       const s = scoreStrict(e, qTokens, compact);
       if (s > 0) {
         strict.push(i);
-        scores.set(i, s);
+        top.add(e, s, false);
       }
     }
     // Remember the strict set for narrowing; cap memory for very short queries.
-    this.last = strict.length < 5000 ? { q: qKey, idx: strict } : null;
+    this.last = strict.length < 8000 ? { q: qKey, idx: strict } : null;
 
-    const hits: SearchHit<T>[] = strict.map((i) => ({ item: this.entries[i]!.item, score: scores.get(i)!, fuzzy: false }));
-
-    if (hits.length < 3 && qTokens.some((t) => t.length >= 4)) {
+    if (strict.length < 3 && qTokens.some((t) => t.length >= 4)) {
+      // Typo pass: match each query token against the (much smaller) vocabulary of distinct tokens
+      // once, then scan entries with Set lookups only.
+      const vocab = this.vocabulary();
+      const prefix: Set<string>[] = [];
+      const near: Set<string>[] = [];
+      for (const t of qTokens) {
+        const p = new Set<string>();
+        const f = new Set<string>();
+        for (const tok of vocab) {
+          if (tok.startsWith(t)) p.add(tok);
+          else if (t.length >= 4 && maybeNear(t, tok) && fuzzyPrefix(t, tok)) f.add(tok);
+        }
+        if (p.size === 0 && f.size === 0) return top.result();
+        prefix.push(p);
+        near.push(f);
+      }
       const seen = new Set(strict);
       for (let i = 0; i < this.entries.length; i++) {
         if (seen.has(i)) continue;
         const e = this.entries[i]!;
-        const s = scoreFuzzy(e, qTokens);
-        if (s > 0) hits.push({ item: e.item, score: s, fuzzy: true });
+        const s = scoreFuzzy(e, prefix, near);
+        if (s > 0) top.add(e, s, true);
       }
     }
-
-    hits.sort((a, b) => b.score - a.score || cmpName(a.item, b.item));
-    return hits.slice(0, limit);
+    return top.result();
   }
 }
 
-function cmpName(a: Searchable, b: Searchable): number {
-  return (a.first + ' ' + a.last).localeCompare(b.first + ' ' + b.last);
+/** Keeps the best `k` hits (score desc, then name asc) without sorting every match. */
+class TopK<E extends { item: unknown; sort: string }> {
+  private items: Array<{ e: E; score: number; fuzzy: boolean }> = [];
+  constructor(private k: number) {}
+  private before(a: { e: E; score: number }, b: { e: E; score: number }): boolean {
+    return a.score > b.score || (a.score === b.score && a.e.sort < b.e.sort);
+  }
+  add(e: E, score: number, fuzzy: boolean): void {
+    const it = { e, score, fuzzy };
+    const arr = this.items;
+    if (arr.length >= this.k && !this.before(it, arr[arr.length - 1]!)) return;
+    let lo = 0;
+    let hi = arr.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (this.before(arr[mid]!, it)) lo = mid + 1;
+      else hi = mid;
+    }
+    arr.splice(lo, 0, it);
+    if (arr.length > this.k) arr.pop();
+  }
+  result(): SearchHit<E['item']>[] {
+    return this.items.map((x) => ({ item: x.e.item, score: x.score, fuzzy: x.fuzzy })) as SearchHit<E['item']>[];
+  }
 }
 
 function scoreStrict<T>(e: Entry<T>, q: string[], compact: string): number {
@@ -239,17 +285,29 @@ function scoreStrict<T>(e: Entry<T>, q: string[], compact: string): number {
   return score;
 }
 
-function scoreFuzzy<T>(e: Entry<T>, q: string[]): number {
+function scoreFuzzy<T>(e: Entry<T>, prefix: Set<string>[], near: Set<string>[]): number {
   let score = 0;
-  for (const t of q) {
+  for (let k = 0; k < prefix.length; k++) {
+    const p = prefix[k]!;
+    const f = near[k]!;
     let best = 0;
     for (let j = 0; j < e.all.length; j++) {
       const tok = e.all[j]!;
-      if (tok.startsWith(t)) best = Math.max(best, j < e.name.length ? 6 : 3);
-      else if (t.length >= 4 && j < e.name.length && fuzzyPrefix(t, tok)) best = Math.max(best, 3);
+      const isName = j < e.name.length;
+      if (p.has(tok)) best = Math.max(best, isName ? 6 : 3);
+      else if (isName && f.has(tok)) best = Math.max(best, 3);
     }
     if (best === 0) return 0;
     score += best;
   }
   return score;
+}
+
+/** Cheap pre-filter: a 1-edit prefix match must agree on one of the first two characters. */
+function maybeNear(q: string, tok: string): boolean {
+  const a = q.charCodeAt(0);
+  const b = q.charCodeAt(1);
+  const x = tok.charCodeAt(0);
+  const y = tok.charCodeAt(1);
+  return a === x || b === y || a === y || b === x;
 }

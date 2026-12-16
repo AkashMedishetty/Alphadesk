@@ -331,7 +331,7 @@
       display: none;
     }
     .body {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       justify-items: center;
       padding: 8px 24px 28px;
       gap: 24px;

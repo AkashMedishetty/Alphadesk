@@ -1,8 +1,10 @@
-/** Print backend contract shared by the `cups`, `ipp` and `virtual` backends. */
+/** Print backend contract shared by the `cups`, `ipp`, `usb-direct` and `virtual` backends. */
 import type { GrayBitmap, RasterFormat } from '@orbit/badge-core';
 import type { DriverOption, MediaProfile } from '../media.ts';
 
-export type BackendKind = 'cups' | 'ipp' | 'virtual';
+export type BackendKind = 'cups' | 'ipp' | 'usb-direct' | 'virtual';
+
+export const BACKEND_KINDS: readonly BackendKind[] = ['cups', 'ipp', 'usb-direct', 'virtual'];
 
 export interface PrinterStatusLite {
   state: 'idle' | 'processing' | 'stopped' | 'unknown' | 'offline';

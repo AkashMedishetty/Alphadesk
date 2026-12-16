@@ -24,14 +24,14 @@
         walkupCategories: s.walkupCategories.filter((c) => categories.includes(c)),
       };
       if (newPin) {
-        if (!/^\d{4,8}$/.test(newPin)) {
-          app.toast('warn', 'PIN must be 4–8 digits');
+        if (!/^\d{4,12}$/.test(newPin)) {
+          app.toast('warn', 'PIN must be 4–12 digits');
           saving = false;
           return;
         }
         body.pin = newPin;
       }
-      app.settings = await app.station.saveSettings(body);
+      await app.saveSettings(body);
       s = structuredClone($state.snapshot(app.settings) as StationSettings);
       catText = s.categories.join(', ');
       newPin = '';
@@ -62,7 +62,7 @@
 <div class="pg-head">
   <div>
     <h1>Settings</h1>
-    <p>Saved on the station and shared by every kiosk at this event.</p>
+    <p>Event details and walk-ups are shared by every kiosk via the station; the attendee-mode rules below are kept on this tablet.</p>
   </div>
   <button class="btn primary" disabled={saving} onclick={save}><Icon name="check" size={18} /> {saving ? 'Saving…' : 'Save settings'}</button>
 </div>
@@ -81,7 +81,7 @@
     </section>
 
     <section class="panel">
-      <h2><Icon name="user" size={18} /> Attendee mode</h2>
+      <h2><Icon name="user" size={18} /> Attendee mode <span class="sub">this tablet</span></h2>
       <div class="form-grid">
         <label class="field"><span>Back to start after (s)</span><input class="input" type="number" min="10" max="600" bind:value={s.idleTimeoutS} /></label>
         <label class="field"><span>Staff auto-lock after (s)</span><input class="input" type="number" min="30" max="3600" bind:value={s.staffLockS} /></label>
@@ -118,7 +118,7 @@
 
     <section class="panel">
       <h2><Icon name="lock" size={18} /> Staff PIN</h2>
-      <label class="field"><span>New PIN (4–8 digits, leave empty to keep)</span><input class="input" type="password" inputmode="numeric" autocomplete="new-password" bind:value={newPin} /></label>
+      <label class="field"><span>New PIN (4–12 digits, leave empty to keep)</span><input class="input" type="password" inputmode="numeric" autocomplete="new-password" bind:value={newPin} /></label>
     </section>
   </div>
 
@@ -164,7 +164,8 @@
         <li><strong>Secure origin:</strong> camera, wake-lock and offline mode need HTTPS or a trusted origin. In Chrome open <span class="mono">chrome://flags/#unsafely-treat-insecure-origin-as-secure</span>, add <span class="mono">{location.origin}</span>, relaunch. {#if !isSecure}<span class="chip warn">needed on this tablet</span>{/if}</li>
         <li><strong>Install:</strong> Chrome menu → <em>Add to Home screen</em>; open from the icon for fullscreen.</li>
         <li><strong>Lock to the app:</strong> Settings → Security → <em>Screen pinning</em> on, open the kiosk, tap Overview → pin. Or use a kiosk launcher (e.g. Fully Kiosk Browser).</li>
-        <li><strong>Stay on:</strong> keep the tablet on its charger; Developer options → <em>Stay awake</em>. The kiosk also holds a screen wake-lock.</li>
+        <li><strong>Stay on:</strong> keep the tablet on its charger; Developer options → <em>Stay awake</em>. The kiosk also holds a screen wake-lock. With the printer on the USB-C port (USB print path) the tablet usually can’t charge — start full.</li>
+        <li><strong>USB printer:</strong> USB-C OTG adapter + the BP2310’s USB-B cable, then Printer → <em>USB from this tablet</em> → Connect. Chrome asks once to allow access.</li>
         <li><strong>Scanner:</strong> a USB/Bluetooth barcode scanner in keyboard mode works on every screen — no setup.</li>
       </ol>
     </section>

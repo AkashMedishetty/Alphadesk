@@ -115,10 +115,25 @@ describe('calibration', () => {
   it('scales about the page centre and places onto larger media', () => {
     const out = applyCalibration(dot(100, 100, 90, 50), 254, { scalePct: 50, mediaMm: { width: 20, height: 12 } });
     expect([out.width, out.height]).toEqual([200, 120]);
-    // (90,50) → centre 50 + (40 * 0.5) = 70
-    const p = find(out)!;
-    expect(Math.abs(p.x - 70)).toBeLessThanOrEqual(1);
-    expect(Math.abs(p.y - 50)).toBeLessThanOrEqual(1);
+    // (90,50) → centre 50 + (40 * 0.5) = 70; area averaging keeps the dot (as gray) instead of dropping it
+    const darkest = out.data.reduce((m, v) => Math.min(m, v), 255);
+    expect(darkest).toBeLessThan(255);
+    const i = out.data.indexOf(darkest);
+    expect(Math.abs((i % out.width) - 70)).toBeLessThanOrEqual(1);
+    expect(Math.abs(Math.floor(i / out.width) - 50)).toBeLessThanOrEqual(1);
+    // outside the scaled page: paper white
+    expect(out.data[119 * 200 + 199]).toBe(255);
+  });
+
+  it('keeps 1-dot lines when shrinking slightly (98%)', () => {
+    const b = createBitmap(400, 400);
+    for (let y = 0; y < 400; y++) for (let x = 0; x < 400; x += 7) b.data[y * 400 + x] = 0;
+    const out = applyCalibration(b, 254, { scalePct: 98 });
+    // every source line still leaves a clearly dark column in a middle row
+    const row = out.data.subarray(200 * 400, 201 * 400);
+    let dark = 0;
+    for (let x = 1; x < 400; x++) if (row[x]! < 128 && row[x - 1]! >= 128) dark++;
+    expect(dark).toBeGreaterThanOrEqual(55);
   });
 
   it('rotates landscape output for portrait-fed media', () => {

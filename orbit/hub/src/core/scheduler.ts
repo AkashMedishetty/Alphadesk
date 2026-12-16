@@ -1,6 +1,6 @@
 import type { Logger, Notify } from '../context.ts';
 import { errorMessage } from '../util/errors.ts';
-import { rollForward } from '../util/time.ts';
+import { rollForward, zonedParts } from '../util/time.ts';
 import type { ApprovalService } from './approvals.ts';
 import type { SqliteStore } from './store.ts';
 
@@ -69,8 +69,13 @@ export class Scheduler {
         body: r.repeat ? `Reminder · repeats ${r.repeat}` : 'Reminder',
         href: `/reminders/${r.id}`,
       });
-      const patch: { firedAt: string; dueAt?: string } = { firedAt: now.toISOString() };
-      if (r.repeat) patch.dueAt = rollForward(new Date(dueMs), r.repeat, now, this.timezone).toISOString();
+      const patch: { firedAt: string; dueAt?: string; repeatDay?: number } = { firedAt: now.toISOString() };
+      if (r.repeat) {
+        // Monthly: remember the original day of month so Jan 31 → Feb 28 → Mar 31 (not Mar 28).
+        const anchor = r.repeat === 'monthly' ? (r.repeatDay ?? zonedParts(new Date(dueMs), this.timezone).day) : undefined;
+        patch.dueAt = rollForward(new Date(dueMs), r.repeat, now, this.timezone, anchor).toISOString();
+        if (anchor !== undefined && r.repeatDay !== anchor) patch.repeatDay = anchor;
+      }
       this.store.patch('reminders', r.id, patch);
       fired++;
     }

@@ -2,12 +2,26 @@
   import { onMount } from 'svelte';
   import { app } from '../lib/app.svelte.ts';
   import Icon from '../components/Icon.svelte';
+  import { usbPrinter } from '../lib/usb-direct.svelte.ts';
   import type { PrintJob } from '../lib/types.ts';
 
   const st = $derived(app.stats);
   const pct = $derived(st.total ? Math.round((st.checkedIn / st.total) * 100) : 0);
   const pr = $derived(app.printer);
-  const cats = $derived(Object.entries(st.byCategory).sort((a, b) => b[1].total - a[1].total));
+  // The station reports totals only; per-category figures come from this tablet's attendee cache.
+  const byCategory = $derived.by(() => {
+    if (Object.keys(st.byCategory).length) return st.byCategory;
+    void app.dataVersion;
+    const out: Record<string, { total: number; checkedIn: number }> = {};
+    for (const a of app.allAttendees()) {
+      const c = a.category || 'Other';
+      const b = (out[c] ??= { total: 0, checkedIn: 0 });
+      b.total++;
+      if (a.checkedInAt) b.checkedIn++;
+    }
+    return out;
+  });
+  const cats = $derived(Object.entries(byCategory).sort((a, b) => b[1].total - a[1].total));
   let jobs = $state<PrintJob[]>([]);
 
   onMount(() => {
@@ -92,8 +106,21 @@
 <div class="cols">
   <div class="stack">
     <section class="panel">
-      <h2><Icon name="printer" size={18} /> Printer <span class="sub">{app.printPath === 'dialog' ? 'System print dialog' : 'Silent via station'}</span></h2>
-      {#if pr}
+      <h2><Icon name="printer" size={18} /> Printer <span class="sub">{app.printPath === 'dialog' ? 'System print dialog' : app.printPath === 'usb-direct' ? 'USB from this tablet' : 'Silent via station'}</span></h2>
+      {#if app.printPath === 'usb-direct'}
+        <div class="prow">
+          <div>
+            <div class="pname">{usbPrinter.model ?? 'Pantum BP2310'}</div>
+            <div class="k">USB-DIRECT · Orbit Pantum driver · 600 dpi</div>
+          </div>
+          <span class="chip {usbPrinter.connected ? 'ok' : 'bad'}">{usbPrinter.busy ? 'Printing' : usbPrinter.connected ? 'Connected' : 'Not connected'}</span>
+        </div>
+        <p class="k prof">Toner level isn’t reported over a one-way USB stream — check the printer’s LED.</p>
+        {#if app.activeProfile()}<p class="k prof">Media profile: <strong>{app.activeProfile()!.name}</strong></p>{/if}
+        <div class="row-gap" style="margin-top:12px">
+          <button class="btn sm" onclick={() => app.go({ name: 'staff', tab: 'printer' })}>Printer setup <Icon name="chevron" size={16} /></button>
+        </div>
+      {:else if pr}
         <div class="prow">
           <div>
             <div class="pname">{pr.name}</div>
@@ -145,7 +172,7 @@
           <tbody>
             {#each shownJobs as j (j.id)}
               <tr>
-                <td class="k">{fmt(j.updatedAt ?? j.createdAt)}</td>
+                <td class="k when">{fmt(j.updatedAt ?? j.createdAt)}</td>
                 <td class="jn">{j.attendeeName ?? j.attendeeId ?? '—'}{#if j.error}<div class="err">{j.error}</div>{/if}</td>
                 <td><span class="chip {stateTone[j.state] ?? ''}">{j.state}</span></td>
                 <td class="act">{#if j.state === 'failed'}<button class="btn sm" onclick={() => retry(j.id)}>Retry</button>{/if}</td>
@@ -279,6 +306,10 @@
     font-weight: 600;
     width: 100%;
   }
+  .when {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
   .err {
     font-size: 12.5px;
     color: var(--bad);
@@ -298,7 +329,7 @@
   }
   @media (orientation: portrait) {
     .kpis {
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
     }
     .kpi.hero {
       grid-column: 1 / -1;

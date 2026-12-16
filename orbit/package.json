@@ -1,0 +1,24 @@
+{
+  "name": "orbit",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Orbit: an AI-native control center (hub + PWA client + desktop helper + kiosk OS)",
+  "type": "module",
+  "scripts": {
+    "install:all": "npm --prefix hub install && npm --prefix client install && npm --prefix helper install",
+    "dev": "node scripts/dev.mjs",
+    "build": "npm --prefix client run build",
+    "start": "npm --prefix client run build && npm --prefix hub start",
+    "demo": "npm --prefix client run build && ORBIT_DEMO=1 npm --prefix hub start",
+    "check": "npm --prefix hub run typecheck && npm --prefix client run check && npm --prefix helper run typecheck",
+    "test": "npm --prefix hub test && npm --prefix client test && npm --prefix helper test",
+    "test:all": "npm run check && npm test && npm run build",
+    "e2e": "node scripts/e2e.cjs",
+    "perf": "node scripts/perf.cjs",
+    "screenshots": "node scripts/screenshots.cjs"
+  },
+  "engines": {
+    "node": ">=22.5"
+  },
+  "license": "ISC"
+}

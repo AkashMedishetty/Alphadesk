@@ -84,7 +84,8 @@ export function pageSizeChoices(opts: DriverOption[]): string[] {
 /** "Heaviest" media type the driver offers — the suggested starting point for synthetic/non-tear paper. */
 export function suggestSyntheticMediaType(opts: DriverOption[]): string | undefined {
   const choices = optionChoices(opts, 'MediaType');
-  const rank = ['label', 'thick', 'heavy', 'card', 'cardstock', 'thicker', 'extra thick', 'heavy2', 'heavy3'];
+  // Ascending preference. Label mode (slowest fuser speed, highest heat) suits laser-rated synthetic sheets best.
+  const rank = ['thick', 'heavy', 'card', 'cardstock', 'thicker', 'extra thick', 'heavy2', 'heavy3', 'label'];
   let best: string | undefined;
   let bestScore = -1;
   for (const c of choices) {

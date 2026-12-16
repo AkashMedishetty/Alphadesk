@@ -27,7 +27,6 @@
       attendee: toRenderAttendee(a),
       context: app.renderContext(),
       mode: 'face' as const,
-      dpi: 300,
       printerMarginMm: prof?.printableMarginMm ?? 4,
     };
   });
@@ -277,7 +276,7 @@
       padding: 14px 16px 0 4px;
     }
     .body {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       grid-template-rows: minmax(0, 1fr) auto;
       gap: 22px;
       padding: 4px 24px 28px;

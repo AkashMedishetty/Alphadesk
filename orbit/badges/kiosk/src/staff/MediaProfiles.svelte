@@ -4,6 +4,7 @@
   import Icon from '../components/Icon.svelte';
   import { blankProfile, darknessKey, extraOptions, lpOptions, optionChoices, pageSizeChoices, suggestSyntheticMediaType, validateProfile } from '../lib/printer-info.ts';
   import type { DriverOption, MediaProfile, Printer } from '../lib/types.ts';
+  import { pantumPlan } from '../lib/pantum-map.ts';
 
   let { printers, options, printerId }: { printers: Printer[]; options: DriverOption[]; printerId: string | null } = $props();
 
@@ -55,6 +56,11 @@
   async function save() {
     if (!edit) return;
     errors = validateProfile(edit, options);
+    // This tablet prints over USB itself: also check what the BP2310 can physically feed.
+    if (app.printPath === 'usb-direct' && (edit.pageSize === 'Custom' || edit.pageSize)) {
+      const tpl = edit.pageSize === 'Custom' && edit.customWmm && edit.customHmm ? { width: edit.customWmm, height: edit.customHmm } : null;
+      if (tpl) errors = [...errors, ...pantumPlan(edit, tpl).errors];
+    }
     if (errors.length) return;
     saving = true;
     try {
@@ -83,7 +89,7 @@
   async function useForEvent() {
     if (!edit || edit.id.startsWith('new-')) return;
     try {
-      app.settings = await app.station.saveSettings({ defaultProfileId: edit.id });
+      await app.saveSettings({ defaultProfileId: edit.id });
       app.toast('ok', `${edit.name} is now used for this event`);
     } catch (e) {
       app.toast('error', (e as Error).message);
@@ -121,6 +127,7 @@
   }
 
   async function printCalibration() {
+    if (app.printPath === 'usb-direct') return printCalibrationUsb();
     const pid = profiles.find((p) => p.id === calibId)?.printerId ?? printerId ?? printers.find((p) => p.isDefault)?.id;
     if (!pid || !calibId) return app.toast('warn', 'Choose a printer and profile first');
     try {
@@ -128,6 +135,22 @@
       app.toast('ok', `Calibration page sent (job ${j.id})`);
     } catch (e) {
       app.toast('error', (e as Error).message);
+    }
+  }
+
+  /** usb-direct: the driver's full-sheet page (8 mm frame, mm rulers, centre crosshair) straight over USB. */
+  async function printCalibrationUsb() {
+    const p = profiles.find((x) => x.id === calibId);
+    try {
+      const drv = await import('@orbit/pantum-driver');
+      const { usbPrinter } = await import('../lib/usb-direct.svelte.ts');
+      const plan = pantumPlan(p ?? null, { width: 210, height: 297 });
+      const size = p ? plan.pageSize : 'A4';
+      const bytes = drv.encodePantumJob([drv.makeTestPage(size)], { pageSize: size, mediaType: plan.mediaType, darkness: plan.darkness, jobOwner: 'orbit-kiosk' });
+      await usbPrinter.write(bytes);
+      app.toast('ok', 'Calibration page sent over USB — the frame should sit 8 mm inside each edge');
+    } catch (e) {
+      app.toast('error', (e as Error).message, 6000);
     }
   }
 
@@ -427,7 +450,7 @@
   @media (orientation: portrait) {
     .layout,
     .steps {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
     .four {
       grid-template-columns: 1fr 1fr;
@@ -435,7 +458,7 @@
   }
   @media (max-width: 1000px) and (orientation: landscape) {
     .steps {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 </style>

@@ -87,6 +87,8 @@ export interface Reminder {
   dueAt: ISODate;
   /** RFC5545-lite recurrence: "daily" | "weekdays" | "weekly" | "monthly" | undefined */
   repeat?: 'daily' | 'weekdays' | 'weekly' | 'monthly';
+  /** Monthly repeats: the day of month (1-31, user's timezone) to keep after a short month clamps it. Set by the hub. */
+  repeatDay?: number;
   eventId?: ID;
   done: boolean;
   firedAt?: ISODate;

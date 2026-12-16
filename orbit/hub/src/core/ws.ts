@@ -24,7 +24,12 @@ export interface WsDeps {
 const HEARTBEAT_MS = 30_000;
 const MAX_PAYLOAD = 1024 * 1024;
 
-/** Attaches the authenticated `/ws?token=` endpoint to the HTTP server. Returns a disposer. */
+/**
+ * Attaches the authenticated `/ws` endpoint to the HTTP server. Returns a disposer.
+ * Auth, in order: `Authorization: Bearer <token>` (Node helpers), `?ticket=` (browsers: one-time,
+ * 60 s, from POST /api/ws/ticket), and the deprecated `?token=` kept for older Node clients (badge
+ * stations) — browsers and helpers no longer put device tokens in URLs.
+ */
 export function attachWebSocket(server: Server, deps: WsDeps): () => void {
   const { auth, realtime, store, helpers, log } = deps;
   let disposed = false;
@@ -33,7 +38,14 @@ export function attachWebSocket(server: Server, deps: WsDeps): () => void {
   const onUpgrade = (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
     if (url.pathname !== '/ws') return; // other upgrade handlers (if any) may claim it
-    const info = auth.authenticate(url.searchParams.get('token') ?? undefined);
+    const header = req.headers.authorization;
+    const bearer = header && /^Bearer\s+/i.test(header) ? header.replace(/^Bearer\s+/i, '').trim() : undefined;
+    const ticket = url.searchParams.get('ticket') ?? undefined;
+    const info = bearer
+      ? auth.authenticate(bearer)
+      : ticket
+        ? auth.redeemWsTicket(ticket)
+        : auth.authenticate(url.searchParams.get('token') ?? undefined);
     if (!info) {
       socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
       socket.destroy();
@@ -125,6 +137,12 @@ export function attachWebSocket(server: Server, deps: WsDeps): () => void {
 
   const heartbeat = setInterval(() => {
     for (const c of realtime.conns) {
+      // Revoked since connecting (device record removed with its tokens): drop it.
+      if (!store.get('devices', c.deviceId)) {
+        realtime.conns.delete(c);
+        c.ws.close(4401, 'device revoked');
+        continue;
+      }
       if (!c.alive) {
         c.ws.terminate();
         continue;

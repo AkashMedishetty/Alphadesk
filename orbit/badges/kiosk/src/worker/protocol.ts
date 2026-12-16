@@ -1,5 +1,5 @@
 /** Messages between the UI thread and the badge render worker. */
-import type { DesignOptions } from '../lib/types.ts';
+import type { DesignOptions, MediaProfile } from '../lib/types.ts';
 
 export interface RenderAttendee {
   code: string;
@@ -25,8 +25,11 @@ export interface RenderRequest {
    * 'face'  — the badge face only (front), scaled to fit maxW×maxH, RGBA for a canvas.
    * 'page'  — the whole media page (multi-up sheets, fold guides…), scaled, RGBA.
    * 'print' — full page at `dpi` as a grayscale PNG, with calibration offsets applied.
+   * 'pantum' — full sheet at 600 dpi encoded for the Pantum BP2310 (usb-direct path), see `pantum`.
    */
-  mode: 'face' | 'page' | 'print';
+  mode: 'face' | 'page' | 'print' | 'pantum';
+  /** usb-direct: the media profile; the worker maps it with pantumPlan(). */
+  pantum?: { profile: MediaProfile | null };
   face?: 'front' | 'back';
   slot?: number;
   maxW?: number;
@@ -41,6 +44,8 @@ export interface RenderResult {
   rgba?: Uint8ClampedArray;
   /** PNG for print mode */
   png?: Uint8Array;
+  /** Encoded printer job (pantum mode) */
+  job?: Uint8Array;
   pageMm?: { width: number; height: number };
   warnings: string[];
   ms: { fonts: number; render: number; encode: number; total: number };

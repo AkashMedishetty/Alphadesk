@@ -137,7 +137,7 @@
   }
   @media (orientation: portrait) {
     .success {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       justify-items: center;
       text-align: center;
       align-content: center;

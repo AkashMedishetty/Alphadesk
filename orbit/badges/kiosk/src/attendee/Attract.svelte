@@ -5,6 +5,8 @@
   import { warmRenderer } from '../lib/renderer.ts';
 
   const s = $derived(app.settings);
+  // 7x7 QR-ish glyph for the illustration: three finder squares plus a little noise.
+  const QR_ART = '1110111101010111101110001010111010110110111101110'.split('').map((c) => c === '1');
   const meta = $derived([s.eventDate, s.venue].filter(Boolean).join(' · '));
 
   // Long-press the corner mark for 1.2 s to open staff mode (the lock button works too).
@@ -67,6 +69,7 @@
     </div>
 
     <div class="art" aria-hidden="true">
+      <div class="hang">
       <div class="lanyard"></div>
       <div class="card">
         <div class="clip"></div>
@@ -75,9 +78,10 @@
         <div class="nm">Your<br />name</div>
         <div class="co">Your company</div>
         <div class="qr">
-          {#each Array(25) as _, i}<i class:on={[0, 1, 2, 4, 5, 7, 9, 10, 12, 14, 15, 17, 19, 20, 22, 23, 24].includes(i)}></i>{/each}
+          {#each QR_ART as on}<i class:on></i>{/each}
         </div>
         <div class="band">Delegate</div>
+      </div>
       </div>
     </div>
   </section>
@@ -252,30 +256,37 @@
     place-items: center;
     min-height: 0;
   }
+  /* The lanyard hangs from the card's clip and sways with it (one transform for both). */
+  .hang {
+    position: relative;
+    display: flex;
+    width: min(250px, 100%);
+    transform: rotate(4deg);
+    animation: float 6s ease-in-out infinite;
+  }
   .lanyard {
     position: absolute;
-    top: -40px;
     left: 50%;
-    width: 120px;
-    height: 120px;
-    margin-left: -60px;
-    border: 9px solid var(--accent);
+    bottom: calc(100% - 18px);
+    width: 64px;
+    height: 84px;
+    margin-left: -32px;
+    border: 8px solid var(--accent);
+    border-bottom: 0;
     border-top: 0;
-    border-radius: 0 0 60px 60px;
     opacity: 0.9;
-    clip-path: inset(0 0 40% 0);
+    -webkit-mask-image: linear-gradient(to top, #000 45%, transparent);
+    mask-image: linear-gradient(to top, #000 45%, transparent);
   }
   .card {
     position: relative;
-    width: min(250px, 100%);
+    width: 100%;
     aspect-ratio: 105 / 148;
     background: #fff;
     color: #111;
     border-radius: 14px;
     padding: 9% 9% 0;
     box-shadow: var(--paper-shadow);
-    transform: rotate(4deg);
-    animation: float 6s ease-in-out infinite;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -331,8 +342,8 @@
     width: 46px;
     height: 46px;
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    gap: 1.5px;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 1px;
   }
   .qr i.on {
     background: #111;
@@ -363,7 +374,7 @@
       padding: 20px 24px 18px;
     }
     .hero {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       grid-template-rows: auto minmax(0, 1fr) auto;
       grid-template-areas: 'copy' 'art' 'actions';
       row-gap: 20px;
@@ -374,11 +385,15 @@
       padding-top: 18px;
     }
     .art {
-      padding-top: 30px;
+      padding-top: 56px;
+    }
+    .hang {
+      width: auto;
+      height: min(330px, 100%);
     }
     .card {
       width: auto;
-      height: min(330px, 100%);
+      height: 100%;
     }
     .actions {
       max-width: none;

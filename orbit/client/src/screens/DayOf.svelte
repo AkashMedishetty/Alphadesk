@@ -233,6 +233,7 @@
     color: var(--urgent);
   }
   .next-card {
+    container-type: inline-size;
     padding: 18px 22px;
     border-radius: var(--r-lg);
     background: var(--surface);
@@ -240,12 +241,13 @@
   }
   .nrow {
     display: flex;
-    gap: 16px;
+    flex-wrap: wrap;
+    gap: 4px 16px;
     align-items: center;
     margin-top: 4px;
   }
   .ntext {
-    flex: 1;
+    flex: 1 1 200px;
     min-width: 0;
   }
   .ntitle {
@@ -256,6 +258,8 @@
   }
   .ncd {
     font-size: clamp(30px, 7vw, 60px);
+    /* sized by the card, not the viewport, so the title keeps room in the narrow tablet column */
+    font-size: clamp(30px, 12cqi, 60px);
     font-weight: 300;
     letter-spacing: -0.03em;
   }

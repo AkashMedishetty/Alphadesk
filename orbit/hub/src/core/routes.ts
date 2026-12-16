@@ -1,14 +1,16 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import type { AgentSession, Approval, Command, ID, Snapshot } from '../../../shared/protocol.ts';
+import type { AgentSession, Approval, CollectionName, Command, ID, Snapshot } from '../../../shared/protocol.ts';
 import type { HubContext, Orchestrator } from '../context.ts';
 import { HttpError, errorMessage } from '../util/errors.ts';
 import { VERSION } from '../util/version.ts';
+import { GATED_ACTIONS, approvedDeviceRequest, checkDeviceArgs, describeDeviceAction } from '../util/device-actions.ts';
 import type { ApprovalService } from './approvals.ts';
 import type { AuthInfo, AuthService } from './auth.ts';
 import type { BusImpl } from './bus.ts';
 import { COLLECTIONS, isCollection } from './db.ts';
 import type { HelperBridge } from './helpers.ts';
 import type { NotifyService } from './notify.ts';
+import type { Realtime } from './realtime.ts';
 import {
   bootstrapBody,
   clipboardBody,
@@ -49,6 +51,7 @@ export interface RouteDeps {
   notify: NotifyService;
   helpers: HelperBridge;
   orchestrator: Orchestrator;
+  realtime: Realtime;
   startedAt: number;
 }
 
@@ -64,10 +67,47 @@ export function buildSnapshot(store: SqliteStore): Snapshot {
   return out as unknown as Snapshot;
 }
 
-/** Paths reachable without a device token. */
+/** Route patterns reachable without a device token. */
 const PUBLIC_API = new Set(['/api/health', '/api/bootstrap', '/api/pair/start', '/api/pair/complete']);
-/** Non-GET paths a viewer may still call. */
-const VIEWER_WRITABLE = new Set(['/api/push/subscribe']);
+/** Non-GET route patterns a viewer may still call. */
+const VIEWER_WRITABLE = new Set(['/api/push/subscribe', '/api/ws/ticket']);
+
+function decodedPath(url: string): string {
+  const raw = url.split('?')[0];
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+/**
+ * Which "path" the auth check is about. The router decodes percent-escapes before matching, so the
+ * check must use what the router matched (`routeOptions.url`, the route pattern), never the raw URL:
+ * `/%61pi/snapshot` matches `/api/snapshot`. The decoded, lower-cased path is checked as well so
+ * anything that looks like /api fails closed. Public routes are exempt only by their route pattern.
+ */
+export function authTarget(req: FastifyRequest): { api: boolean; route?: string } {
+  const isApi = (p: string) => p === '/api' || p.startsWith('/api/');
+  const route = req.routeOptions?.url;
+  const path = decodedPath(req.url).toLowerCase().replace(/\/+/g, '/');
+  // Either signal is enough (a catch-all like the SPA fallback `/*` can match an /api path).
+  return { api: (route !== undefined && isApi(route)) || isApi(path), route };
+}
+
+/** Push services browsers actually use. Anything else would let a client aim hub POSTs anywhere (SSRF). */
+const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^android\.googleapis\.com$/, /(^|\.)push\.apple\.com$/, /^updates\.push\.services\.mozilla\.com$/, /(^|\.)notify\.windows\.com$/, /(^|\.)push\.services\.mozilla\.com$/];
+
+export function isAllowedPushEndpoint(endpoint: string): boolean {
+  let u: URL;
+  try {
+    u = new URL(endpoint);
+  } catch {
+    return false;
+  }
+  if (u.protocol !== 'https:' || u.username || u.password || (u.port && u.port !== '443')) return false;
+  return PUSH_HOSTS.some((re) => re.test(u.hostname.toLowerCase()));
+}
 
 export function bearerToken(req: FastifyRequest): string | undefined {
   const h = req.headers.authorization;
@@ -87,22 +127,35 @@ function requireOwner(req: FastifyRequest): AuthInfo {
 }
 
 const TERMINAL: Command['state'][] = ['done', 'error'];
+const ENDED_SESSION: AgentSession['state'][] = ['stopped', 'error', 'done'];
+const COLLECTION_NOUN: Record<string, string> = { events: 'event', vendors: 'vendor', runsheet: 'run-sheet item', reminders: 'reminder' };
+
+/** Removes an item; deleting an event also removes its run-sheet. Returns false if it was gone. */
+export function deleteItem(store: SqliteStore, c: CollectionName, id: ID): boolean {
+  if (!store.remove(c, id)) return false;
+  if (c === 'events') {
+    for (const item of store.list('runsheet', { eventId: id })) store.remove('runsheet', item.id);
+  }
+  return true;
+}
 
 export async function registerCoreRoutes(app: FastifyInstance, deps: RouteDeps): Promise<void> {
   const { ctx, store, auth, approvals, bus, notify, helpers, orchestrator } = deps;
 
   app.decorateRequest('auth', undefined);
 
+  // Deny by default: every request whose matched route (or decoded path) is under /api needs a token,
+  // except the PUBLIC_API route patterns.
   app.addHook('onRequest', async (req, reply) => {
-    const path = req.url.split('?')[0];
-    if (!path.startsWith('/api/') && path !== '/api') return;
-    if (PUBLIC_API.has(path)) return;
+    const { api, route } = authTarget(req);
+    if (!api) return;
+    if (route && PUBLIC_API.has(route)) return;
     const info = auth.authenticate(bearerToken(req));
     if (!info) {
       return reply.code(401).send({ error: 'Not authenticated' });
     }
     req.auth = info;
-    if (info.user.role === 'viewer' && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !VIEWER_WRITABLE.has(path)) {
+    if (info.user.role === 'viewer' && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !(route && VIEWER_WRITABLE.has(route))) {
       return reply.code(403).send({ error: 'Viewers are read-only' });
     }
   });
@@ -116,14 +169,17 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: RouteDeps):
     setup: auth.hasUsers(),
   }));
 
-  app.post('/api/bootstrap', async (req) => auth.bootstrap(parse(bootstrapBody, req.body)));
+  app.post('/api/bootstrap', async (req) => auth.bootstrap(parse(bootstrapBody, req.body), req.ip));
 
   app.post('/api/pair/start', async (req) => {
-    const { pairingId, expiresAt } = auth.startPairing(parse(pairStartBody, req.body));
+    const { pairingId, expiresAt } = auth.startPairing(parse(pairStartBody, req.body), req.ip);
     return { pairingId, expiresAt };
   });
 
-  app.post('/api/pair/complete', async (req) => auth.completePairing(parse(pairCompleteBody, req.body)));
+  app.post('/api/pair/complete', async (req) => auth.completePairing(parse(pairCompleteBody, req.body), req.ip));
+
+  /** One-time, 60 s ticket for `/ws?ticket=` so device tokens never appear in URLs (proxy/CDN logs). */
+  app.post('/api/ws/ticket', async (req) => auth.issueWsTicket(me(req).device.id));
 
   // ───────────── identity ─────────────
   app.get('/api/me', async (req) => {
@@ -180,9 +236,11 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: RouteDeps):
     } catch (err) {
       ctx.log.warn('orchestrator.cancel threw', { error: errorMessage(err) });
     }
+    // Cancelling withdraws the command's pending approvals too, so nothing it prepared can still run.
+    const withdrawn = approvals.withdrawForCommand(cmd.id, me(req).user.id);
     const after = store.get('commands', cmd.id)!;
     if (!TERMINAL.includes(after.state)) {
-      bus.commandStep(cmd.id, { kind: 'error', label: 'Cancelled' });
+      bus.commandStep(cmd.id, { kind: 'error', label: 'Cancelled', detail: withdrawn ? `${withdrawn} pending approval${withdrawn === 1 ? '' : 's'} withdrawn` : undefined });
       bus.setCommandState(cmd.id, 'error');
     }
     return store.get('commands', cmd.id);
@@ -234,8 +292,14 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: RouteDeps):
   });
 
   app.post<{ Params: { id: string } }>('/api/sessions/:id/message', async (req) => {
+    // Messaging drives a paid session, so it is owner-only like starting one.
+    requireOwner(req);
     const { text } = parse(sessionMessageBody, req.body);
-    if (!store.get('sessions', req.params.id)) throw new HttpError(404, 'Session not found');
+    const session = store.get('sessions', req.params.id);
+    if (!session) throw new HttpError(404, 'Session not found');
+    if (session.externalId && ENDED_SESSION.includes(session.state)) {
+      throw new HttpError(409, 'This session has ended. Start a new session (it needs approval) to continue.');
+    }
     await orchestrator.sessions.send(req.params.id, text);
     return { ok: true };
   });
@@ -248,16 +312,24 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: RouteDeps):
 
   // ───────────── devices & helpers ─────────────
   app.post<{ Params: { id: string } }>('/api/devices/:id/action', async (req, reply) => {
+    const { user } = me(req);
     const device = store.get('devices', req.params.id);
     if (!device) throw new HttpError(404, 'Device not found');
-    const { action, args } = parse(deviceActionBody, req.body);
-    if (action === 'run') {
-      const cmdText = typeof args.command === 'string' ? args.command : JSON.stringify(args);
+    const body = parse(deviceActionBody, req.body);
+    const action = body.action;
+    const checked = checkDeviceArgs(action, body.args);
+    if (!checked.ok) throw new HttpError(400, checked.error);
+    const args = checked.args;
+    // 'run' always needs an approval; other gated actions run on an owner's own tap and need an
+    // owner's approval when anyone else asks.
+    if (GATED_ACTIONS.includes(action) && (action === 'run' || user.role !== 'owner')) {
+      const d = describeDeviceAction(action, args, device);
       const approval: Approval = approvals.request({
         kind: 'run_on_device',
-        title: `Run on ${device.name}`,
-        summary: `$ ${cmdText}`,
-        payload: { deviceId: device.id, args },
+        title: d.title,
+        summary: d.summary,
+        editableText: d.editableText,
+        payload: { deviceId: device.id, action, args },
         requestedBy: 'user',
       });
       return reply.code(202).send(approval);
@@ -285,11 +357,26 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: RouteDeps):
     requireOwner(req);
     notify.unsubscribeDevice(req.params.id);
     if (!auth.revokeDevice(req.params.id)) throw new HttpError(404, 'Device not found');
+    // A revoked device must stop receiving broadcasts (and a helper stop answering) right away.
+    for (const c of deps.realtime.connectionsFor(req.params.id)) {
+      try {
+        c.ws.close(4401, 'device revoked');
+      } catch {
+        /* ignore */
+      }
+      deps.realtime.conns.delete(c);
+    }
+    helpers.onDisconnect(req.params.id);
     return { ok: true };
   });
 
-  app.get('/api/clipboard', async () => helpers.getClipboard());
+  // Clipboard text can hold passwords/OTPs: owner only, both ways.
+  app.get('/api/clipboard', async (req) => {
+    requireOwner(req);
+    return helpers.getClipboard();
+  });
   app.post('/api/clipboard', async (req) => {
+    requireOwner(req);
     const body = parse(clipboardBody, req.body);
     const res = await helpers.setClipboard(body.text, body.deviceId);
     return { ok: true, ...res };
@@ -299,7 +386,9 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: RouteDeps):
   app.get('/api/push/vapid', async () => ({ publicKey: notify.vapid.publicKey }));
   app.post('/api/push/subscribe', async (req) => {
     const { device } = me(req);
-    notify.subscribe(device.id, parse(pushSubscribeBody, req.body));
+    const sub = parse(pushSubscribeBody, req.body);
+    if (!isAllowedPushEndpoint(sub.endpoint)) throw new HttpError(400, 'endpoint: not a known Web Push service URL');
+    notify.subscribe(device.id, sub);
     return { ok: true };
   });
 
@@ -347,19 +436,38 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: RouteDeps):
     const patch = parsePatch(collectionSchemas[c], req.body);
     checkRefs(c, patch);
     // Re-arming a reminder whose time changed lets it fire again.
-    if (c === 'reminders' && patch.dueAt) patch.firedAt = undefined;
+    // Moving it also resets the monthly anchor day (the next roll takes the new date's day).
+    if (c === 'reminders' && patch.dueAt) {
+      patch.firedAt = undefined;
+      patch.repeatDay = undefined;
+    }
     const updated = store.patch(c, req.params.id, patch as never);
     if (!updated) throw new HttpError(404, 'Not found');
     return updated;
   });
 
-  app.delete<{ Params: { collection: string; id: string } }>('/api/:collection/:id', async (req) => {
+  // SPEC hard rule 1: deleting goes through an approval. An owner's own delete is that human decision
+  // (it runs at once); anyone else's delete becomes a 'delete' approval. Notices are not records:
+  // dismissing one is direct for everyone.
+  app.delete<{ Params: { collection: string; id: string } }>('/api/:collection/:id', async (req, reply) => {
+    const { user } = me(req);
     const c = req.params.collection;
     if (!isWritable(c)) throw new HttpError(isCollection(c) ? 405 : 404, 'Collection is not writable over REST');
-    if (!store.remove(c, req.params.id)) throw new HttpError(404, 'Not found');
-    if (c === 'events') {
-      for (const item of store.list('runsheet', { eventId: req.params.id })) store.remove('runsheet', item.id);
+    const item = store.get(c, req.params.id) as Record<string, unknown> | undefined;
+    if (!item) throw new HttpError(404, 'Not found');
+    if (user.role !== 'owner' && c !== 'notices') {
+      const label = String(item.title ?? item.name ?? item.text ?? req.params.id).slice(0, 80);
+      const approval = approvals.request({
+        kind: 'delete',
+        title: `Delete ${COLLECTION_NOUN[c] ?? c}: ${label}`,
+        summary: c === 'events' ? `Delete the event "${label}" and its run-sheet.` : `Delete "${label}" from ${c}.`,
+        payload: { collection: c, id: req.params.id },
+        eventId: c === 'events' ? req.params.id : typeof item.eventId === 'string' ? item.eventId : undefined,
+        requestedBy: 'user',
+      });
+      return reply.code(202).send(approval);
     }
+    deleteItem(store, c, req.params.id);
     return { ok: true };
   });
 
@@ -388,11 +496,9 @@ export function registerCoreExecutors(deps: Pick<RouteDeps, 'approvals' | 'store
     });
   }
   if (!approvals.hasExecutor('run_on_device')) {
-    approvals.registerExecutor('run_on_device', async (approval) => {
-      const deviceId = approval.payload.deviceId;
-      if (typeof deviceId !== 'string') throw new Error('payload.deviceId missing');
-      const args = (approval.payload.args ?? {}) as Record<string, unknown>;
-      const result = await helpers.request(deviceId, 'run', args, 120_000);
+    approvals.registerExecutor('run_on_device', async (approval, editedText) => {
+      const { deviceId, action, args } = approvedDeviceRequest(approval.payload, editedText);
+      const result = await helpers.request(deviceId, action, args, action === 'run' ? 120_000 : 15_000);
       const text = typeof result === 'string' ? result : JSON.stringify(result ?? 'ok');
       return text.length > 4000 ? text.slice(0, 3999) + '…' : text;
     });
@@ -403,7 +509,7 @@ export function registerCoreExecutors(deps: Pick<RouteDeps, 'approvals' | 'store
       if (typeof collection !== 'string' || !isCollection(collection)) throw new Error('payload.collection invalid');
       const parsedId = idSchema.safeParse(id);
       if (!parsedId.success) throw new Error('payload.id invalid');
-      if (!store.remove(collection, parsedId.data)) throw new Error('Item no longer exists');
+      if (!deleteItem(store, collection, parsedId.data)) throw new Error('Item no longer exists');
       return `Deleted from ${collection}`;
     });
   }

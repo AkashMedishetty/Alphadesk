@@ -22,6 +22,8 @@ import {
 } from '@orbit/badge-core';
 import { buildTemplate, prepareAttendee, templateForAttendee } from '../lib/design.ts';
 import { calibrate } from '../lib/calibrate.ts';
+import { PANTUM_DPI, PANTUM_MARGIN_MM } from '../lib/pantum-map.ts';
+import { buildPantumJob } from '../lib/pantum-job.ts';
 import type { RenderRequest, RenderResult, WorkerIn, WorkerOut } from './protocol.ts';
 
 let fonts: Promise<FontSet> | null = null;
@@ -77,8 +79,20 @@ function resolveTemplate(req: RenderRequest): BadgeTemplate {
 function fit(b: GrayBitmap, maxW?: number, maxH?: number): GrayBitmap {
   if (!maxW && !maxH) return b;
   const s = Math.min(1, (maxW ?? Infinity) / b.width, (maxH ?? Infinity) / b.height);
-  if (s >= 0.999) return b;
+  // ≤2% oversize (rounding of a preview dpi) is left to the canvas' CSS scaling.
+  if (s >= 0.98) return b;
   return scaleBitmap(b, b.width * s, b.height * s);
+}
+
+/**
+ * Previews are rendered straight at the canvas' pixel size instead of 300 dpi + downscale: the
+ * layout is in mm/pt so it is identical, and the area-averaging downscale was ~75% of the cost
+ * (≈45 of 60 ms for an A6 face on a desktop core; several times that on the tablet).
+ */
+function previewDpi(mm: { width: number; height: number }, maxW?: number, maxH?: number): number {
+  if (!maxW && !maxH) return 300;
+  const d = 25.4 * Math.min((maxW ?? Infinity) / mm.width, (maxH ?? Infinity) / mm.height);
+  return Math.max(72, Math.min(300, Math.floor(d)));
 }
 
 async function render(req: RenderRequest): Promise<RenderResult> {
@@ -88,7 +102,15 @@ async function render(req: RenderRequest): Promise<RenderResult> {
   const base = resolveTemplate(req);
   const template = templateForAttendee(base, req.design, req.attendee.category);
   const attendee = prepareAttendee(req.attendee, req.design);
-  const dpi = req.dpi ?? 300;
+  const dpi =
+    req.mode === 'pantum'
+      ? PANTUM_DPI
+      : (req.dpi ??
+        (req.mode === 'face'
+          ? previewDpi(template.badge, req.maxW, req.maxH)
+          : req.mode === 'page'
+            ? previewDpi(template.page, req.maxW, req.maxH)
+            : 300));
   const context = { ...(req.context ?? {}) };
   if (req.design?.backText) context.backText = req.design.backText;
   const opts = {
@@ -97,7 +119,7 @@ async function render(req: RenderRequest): Promise<RenderResult> {
     logo: decodeLogo(req.design?.logo),
     context,
     slot: req.slot ?? 0,
-    printerMarginMm: req.printerMarginMm,
+    printerMarginMm: req.mode === 'pantum' ? Math.max(PANTUM_MARGIN_MM, req.printerMarginMm ?? 0) : req.printerMarginMm,
   };
   const pageMm = { width: template.page.width, height: template.page.height };
   if (req.mode === 'face') {
@@ -119,6 +141,12 @@ async function render(req: RenderRequest): Promise<RenderResult> {
     const te = performance.now();
     return { width: small.width, height: small.height, rgba, pageMm, warnings: page.warnings, ms: { fonts: tf - t0, render: tr - tf, encode: te - tr, total: te - t0 } };
   }
+  if (req.mode === 'pantum') {
+    const page2 = req.calibration ? calibrate(page, dpi, req.calibration) : page;
+    const r = buildPantumJob(page2, pageMm, req.pantum?.profile ?? null);
+    const te = performance.now();
+    return { width: r.sheet.width, height: r.sheet.height, job: r.job, pageMm, warnings: [...page.warnings, ...r.warnings], ms: { fonts: tf - t0, render: tr - tf, encode: te - tr, total: te - t0 } };
+  }
   const out = req.calibration ? calibrate(page, dpi, req.calibration) : page;
   const png = encodePng(out, { dpi, level: 6 });
   const te = performance.now();
@@ -138,6 +166,7 @@ scope.onmessage = async (ev: MessageEvent<WorkerIn>) => {
     const transfer: Transferable[] = [];
     if (result.rgba) transfer.push(result.rgba.buffer as ArrayBuffer);
     if (result.png) transfer.push(result.png.buffer as ArrayBuffer);
+    if (result.job) transfer.push(result.job.buffer as ArrayBuffer);
     scope.postMessage({ id: msg.id, ok: true, result } satisfies WorkerOut, transfer);
   } catch (e) {
     scope.postMessage({ id: msg.id, ok: false, error: (e as Error).message || String(e) } satisfies WorkerOut);

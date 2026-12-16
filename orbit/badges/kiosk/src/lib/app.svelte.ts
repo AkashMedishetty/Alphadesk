@@ -11,7 +11,8 @@ import { openKV, type KV, MemoryKV } from './kv.ts';
 import { Outbox, newTempId } from './outbox.ts';
 import { DEFAULT_SETTINGS, emptyStats, isJobFinal } from './normalize.ts';
 import { checkPinCache, makePinCache, PinThrottle, type PinCache } from './pin.ts';
-import type { Attendee, PrintJob, Printer, StationEvent, StationSettings, Stats, DesignOptions, SavedTemplate, MediaProfile } from './types.ts';
+import type { Attendee, PrintJob, Printer, StationEvent, StationSettings, Stats, DesignOptions, SavedTemplate, MediaProfile, PrintPath } from './types.ts';
+import { usbPrinter } from './usb-direct.svelte.ts';
 import { normalizeDesign } from './design.ts';
 
 export type Route =
@@ -38,11 +39,25 @@ export interface Toast {
 export interface PrintFlow {
   attendee: Attendee;
   job: PrintJob | null;
-  /** 'station' job in progress, 'dialog' system print, 'queued' saved for later (offline). */
-  via: 'station' | 'dialog' | 'queued';
+  /** 'station' job in progress, 'usb' this tablet prints over USB, 'dialog' system print, 'queued' saved for later (offline). */
+  via: 'station' | 'usb' | 'dialog' | 'queued';
   error: string | null;
   startedAt: number;
   reprint: boolean;
+  /** Idempotency key sent with the print (also used when the request is replayed from the outbox). */
+  requestId: string;
+}
+
+/**
+ * Settings that belong to this tablet (the station rejects unknown keys): kept in IndexedDB and
+ * layered over the station's settings.
+ */
+export const KIOSK_PREF_KEYS = ['idleTimeoutS', 'staffLockS', 'reprintPolicy', 'walkupCategories', 'categories', 'editableFields', 'printPath', 'dialogFallback'] as const;
+
+function newRequestId(): string {
+  const c = globalThis.crypto as Crypto | undefined;
+  if (c?.randomUUID) return `kiosk-${c.randomUUID()}`;
+  return `kiosk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
 const LS = {
@@ -134,7 +149,11 @@ export class App {
   flow = $state<PrintFlow | null>(null);
   toasts = $state<Toast[]>([]);
   theme = $state<'auto' | 'light' | 'dark'>('auto');
-  printPathOverride = $state<'station' | 'dialog' | null>(null);
+  printPathOverride = $state<PrintPath | null>(null);
+  /** This tablet's own settings (see KIOSK_PREF_KEYS). */
+  kioskPrefs: Partial<StationSettings> = {};
+  /** Templates and categories known to the station (for designer / walk-up pickers). */
+  stationCategories = $state<string[]>([]);
   design = $state<DesignOptions | null>(null);
   savedTemplate = $state<SavedTemplate | null>(null);
   profiles = $state<MediaProfile[]>([]);
@@ -153,7 +172,7 @@ export class App {
   private toastSeq = 0;
   perf: Record<string, number> = {};
 
-  get printPath(): 'station' | 'dialog' {
+  get printPath(): PrintPath {
     return this.printPathOverride ?? this.settings.printPath;
   }
 
@@ -166,13 +185,15 @@ export class App {
     const theme = lsGet(LS.theme);
     if (theme === 'light' || theme === 'dark') this.theme = theme;
     const pp = lsGet(LS.printPath);
-    if (pp === 'station' || pp === 'dialog') this.printPathOverride = pp;
+    if (pp === 'station' || pp === 'dialog' || pp === 'usb-direct') this.printPathOverride = pp;
 
     this.mock = Boolean(opts.mock);
     if (opts.station) this.station = opts.station;
     else if (opts.mock) {
       const { MockStation } = await import('../mock/station.ts');
-      this.station = new MockStation();
+      // ?mockN=5000 sizes the demo event (perf runs); default 1,200 attendees.
+      const n = Number(new URLSearchParams(globalThis.location?.search ?? '').get('mockN'));
+      this.station = new MockStation(n > 0 ? { attendees: Math.min(n, 50000) } : {});
     } else this.station = new HttpStation({ token: () => lsGet(LS.token) });
 
     this.kv = opts.kv ?? (await openKV(this.mock ? 'orbit-badge-kiosk-mock' : 'orbit-badge-kiosk'));
@@ -184,6 +205,7 @@ export class App {
     // 1) instant start from cache
     await this.loadCache();
     this.booted = true;
+    if (this.printPath === 'usb-direct') void usbPrinter.reconnect();
     // 2) then the network
     void this.connect();
     this.replayTimer = setInterval(() => {
@@ -205,14 +227,18 @@ export class App {
   }
 
   private async loadCache() {
-    const [list, settings, design, saved, ts] = await Promise.all([
+    const [list, settings, design, saved, ts, prefs, profiles] = await Promise.all([
       this.kv.get<Attendee[]>('attendees'),
       this.kv.get<StationSettings>('settings'),
       this.kv.get<DesignOptions>('design'),
       this.kv.get<SavedTemplate>('template'),
       this.kv.get<string>('lastSync'),
+      this.kv.get<Partial<StationSettings>>('kioskPrefs'),
+      this.kv.get<MediaProfile[]>('profiles'),
     ]);
-    if (settings) this.settings = { ...DEFAULT_SETTINGS, ...settings };
+    if (prefs) this.kioskPrefs = prefs;
+    if (settings || prefs) this.settings = { ...DEFAULT_SETTINGS, ...(settings ?? {}), ...this.kioskPrefs };
+    if (profiles) this.profiles = profiles;
     if (design) this.design = normalizeDesign(design);
     if (saved) this.savedTemplate = saved;
     if (ts) this.lastSync = ts;
@@ -259,9 +285,10 @@ export class App {
   async refresh(full: boolean): Promise<boolean> {
     try {
       const st = await this.station.state();
-      this.settings = st.settings;
+      this.settings = { ...st.settings, ...this.kioskPrefs };
       this.stats = st.stats;
       this.printer = st.printer;
+      if (st.categories) this.stationCategories = st.categories;
       this.conn = 'online';
       this.needsPairing = false;
       void this.kv.set('settings', $state.snapshot(this.settings));
@@ -306,8 +333,9 @@ export class App {
     }
     try {
       this.profiles = await this.station.profiles();
+      void this.kv.set('profiles', $state.snapshot(this.profiles));
     } catch {
-      /* optional */
+      /* optional (kiosk tokens may not list profiles on every station build) */
     }
   }
 
@@ -334,10 +362,55 @@ export class App {
         this.persistAttendeesSoon();
         break;
       case 'settings':
-        this.settings = e.settings;
+        this.settings = { ...e.settings, ...this.kioskPrefs };
         void this.kv.set('settings', $state.snapshot(this.settings));
         break;
+      case 'refresh':
+        if (e.what === 'attendees') this.refreshSoon(true);
+        else this.refreshSoon(false);
+        break;
+      case 'notice':
+        this.toast(e.level === 'error' ? 'error' : e.level === 'warn' ? 'warn' : 'info', e.message, 6000);
+        break;
     }
+  }
+
+  private refreshTimer: ReturnType<typeof setTimeout> | null = null;
+  private refreshFull = false;
+  /** Coalesce bursts of station "something changed" events into one re-fetch. */
+  private refreshSoon(full: boolean) {
+    this.refreshFull ||= full;
+    if (this.refreshTimer) return;
+    this.refreshTimer = setTimeout(() => {
+      const f = this.refreshFull;
+      this.refreshTimer = null;
+      this.refreshFull = false;
+      void this.refresh(f);
+    }, full ? 1500 : 400);
+  }
+
+  /**
+   * Save settings: station keys go to the station (shared by every kiosk), this tablet's own
+   * preferences (KIOSK_PREF_KEYS) stay here. A new PIN goes through the station's PIN endpoint.
+   */
+  async saveSettings(patch: Partial<StationSettings> & { pin?: string }): Promise<void> {
+    const { pin, ...rest } = patch;
+    const local: Partial<StationSettings> = {};
+    const remote: Partial<StationSettings> = {};
+    for (const [k, v] of Object.entries(rest)) {
+      if ((KIOSK_PREF_KEYS as readonly string[]).includes(k)) (local as Record<string, unknown>)[k] = v;
+      else (remote as Record<string, unknown>)[k] = v;
+    }
+    if (pin) await this.station.changePin(pin);
+    let fromStation: StationSettings | null = null;
+    if (Object.keys(remote).length) fromStation = await this.station.saveSettings(this.station.kind === 'mock' ? rest : remote);
+    if (Object.keys(local).length) {
+      this.kioskPrefs = { ...this.kioskPrefs, ...local };
+      await this.kv.set('kioskPrefs', $state.snapshot(this.kioskPrefs));
+    }
+    this.settings = { ...this.settings, ...(fromStation ?? {}), ...remote, ...this.kioskPrefs };
+    void this.kv.set('settings', $state.snapshot(this.settings));
+    if (pin) void this.kv.set('pinCache', makePinCache(pin));
   }
 
   async flushOutbox(): Promise<void> {
@@ -479,6 +552,7 @@ export class App {
 
   lockStaff(): void {
     this.staffUnlocked = false;
+    this.station?.endStaff();
     if (this.staffTimer) clearTimeout(this.staffTimer);
     this.staffTimer = null;
     if (this.route.name === 'staff') this.home();
@@ -490,9 +564,10 @@ export class App {
     lsSet(LS.theme, t === 'auto' ? null : t);
   }
 
-  setPrintPathOverride(p: 'station' | 'dialog' | null): void {
+  setPrintPathOverride(p: PrintPath | null): void {
     this.printPathOverride = p;
     lsSet(LS.printPath, p);
+    if (p === 'usb-direct') void usbPrinter.reconnect();
   }
 
   // ---- attendee actions ------------------------------------------------------------------------
@@ -569,7 +644,8 @@ export class App {
   }
 
   activeTemplateId(): string {
-    return this.design?.baseId ?? this.settings.defaultTemplate ?? 'a6-portrait';
+    const d = this.settings.defaultTemplate;
+    return this.design?.baseId ?? (d && d !== 'custom' ? d : 'a6-portrait');
   }
 
   activeProfile(): MediaProfile | undefined {
@@ -580,48 +656,76 @@ export class App {
     return { eventName: this.settings.eventName, eventDate: this.settings.eventDate, venue: this.settings.venue, backText: this.design?.backText || this.settings.backText || '' };
   }
 
+  /** Template id to print with: the designer's saved template, or the base template. */
+  printTemplateId(): string {
+    return this.savedTemplate && this.design ? 'custom' : this.activeTemplateId();
+  }
+
   /** Check in + print. Navigates to the printing screen immediately. */
   async startPrint(a: Attendee, opts: { reprint?: boolean; copies?: number } = {}): Promise<void> {
     const t0 = performance.now();
-    this.flow = { attendee: a, job: null, via: this.printPath === 'dialog' ? 'dialog' : 'station', error: null, startedAt: Date.now(), reprint: Boolean(opts.reprint) };
+    const path = this.printPath;
+    this.flow = {
+      attendee: a,
+      job: null,
+      via: path === 'dialog' ? 'dialog' : path === 'usb-direct' ? 'usb' : 'station',
+      error: null,
+      startedAt: Date.now(),
+      reprint: Boolean(opts.reprint),
+      requestId: newRequestId(),
+    };
     this.go({ name: 'printing' });
     this.perf.tapToPrintingMs = performance.now() - t0;
-    const template = this.savedTemplate && this.design ? 'custom' : this.activeTemplateId();
+    const template = this.printTemplateId();
+    const profileId = this.settings.defaultProfileId ?? undefined;
+    const online = this.conn === 'online' && !a.pending;
 
-    // check-in (best effort; queued offline)
     const markLocal = () => {
       const local = { ...a, checkedInAt: a.checkedInAt ?? new Date().toISOString() };
       this.index.upsert(local);
       this.dataVersion++;
     };
-    const online = this.conn === 'online' && !a.pending;
-    if (this.printPath === 'dialog' || !online) {
-      // record the check-in
+    /** Record the check-in with the station, or queue it. */
+    const recordCheckin = async () => {
+      if (a.pending) return markLocal(); // the queued registration checks in
       if (online) {
         try {
-          await this.station.checkin({ id: a.id });
-        } catch {
-          await this.outbox.add({ kind: 'checkin', ref: { id: a.id } });
+          const r = await this.station.checkin({ id: a.id });
+          this.index.upsert(r.attendee);
+          this.dataVersion++;
+          return;
+        } catch (e) {
+          if (!(e instanceof StationError) || !e.offline) return markLocal();
+          this.conn = 'offline';
         }
-      } else if (!a.checkedInAt || a.pending) {
-        if (!a.pending) await this.outbox.add({ kind: 'checkin', ref: { id: a.id } });
       }
+      if (!a.checkedInAt) await this.outbox.add({ kind: 'checkin', ref: { id: a.id } });
       markLocal();
-      if (this.printPath === 'dialog' || this.settings.dialogFallback) {
+    };
+
+    // This tablet prints itself: USB (our Pantum driver) or the Android print dialog.
+    if (path === 'usb-direct' || path === 'dialog') {
+      void recordCheckin();
+      if (path === 'usb-direct') await this.printUsb(a);
+      else await this.printDialog(a);
+      return;
+    }
+
+    if (!online) {
+      await recordCheckin();
+      if (this.settings.dialogFallback) {
         this.flow.via = 'dialog';
         await this.printDialog(a);
         return;
       }
-      await this.outbox.add({ kind: 'print', attendeeId: a.id, template, copies: opts.copies });
+      await this.outbox.add({ kind: 'print', attendeeId: a.id, template, copies: opts.copies, profileId, requestId: this.flow.requestId });
       this.flow.via = 'queued';
       this.go({ name: 'success' });
       return;
     }
     try {
-      if (!a.checkedInAt) {
-        await this.station.checkin({ id: a.id }).then((r) => this.index.upsert(r.attendee)).catch(() => markLocal());
-      }
-      const job = await this.station.print({ attendeeId: a.id, template, copies: opts.copies, profileId: this.settings.defaultProfileId ?? undefined });
+      if (!a.checkedInAt) await this.station.checkin({ id: a.id }).then((r) => this.index.upsert(r.attendee)).catch(() => markLocal());
+      const job = await this.station.print({ attendeeId: a.id, template, copies: opts.copies, profileId, requestId: this.flow.requestId });
       this.perf.printAcceptedMs = performance.now() - t0;
       if (this.flow?.attendee.id !== a.id) return;
       this.flow.job = job;
@@ -638,12 +742,19 @@ export class App {
           await this.printDialog(a);
           return;
         }
-        await this.outbox.add({ kind: 'print', attendeeId: a.id, template, copies: opts.copies });
+        // same requestId: if the station did get the first request, the replay won't print twice
+        await this.outbox.add({ kind: 'print', attendeeId: a.id, template, copies: opts.copies, profileId, requestId: this.flow.requestId });
         this.flow.via = 'queued';
         this.go({ name: 'success' });
         return;
       }
-      this.flow.error = (e as Error).message;
+      this.flow.error =
+        e instanceof StationError && e.reason === 'already-printed'
+          ? 'This badge was already printed. A staff member can reprint it for you.'
+          : (e as Error).message;
+    } finally {
+      // A one-off staff PIN (reprint at the kiosk) must not leave staff rights behind.
+      if (opts.reprint && !this.staffUnlocked) this.station.endStaff();
     }
   }
 
@@ -665,14 +776,14 @@ export class App {
     if (!this.flow) return;
     this.flow.job = job;
     if (job.state === 'done' && this.route.name === 'printing') this.go({ name: 'success' });
-    if (job.state === 'failed') this.flow.error = job.error || 'The printer reported a problem';
+    if (job.state === 'failed' || job.state === 'canceled') this.flow.error = job.error || 'The printer reported a problem';
   }
 
   async retryFlow(): Promise<void> {
     const f = this.flow;
     if (!f) return;
     f.error = null;
-    if (f.job) {
+    if (f.job && f.via === 'station') {
       try {
         const j = await this.station.retryJob(f.job.id);
         this.onFlowJob(j);
@@ -683,33 +794,77 @@ export class App {
         return;
       }
     }
+    if (f.via === 'usb') {
+      f.job = null;
+      await this.printUsb(f.attendee);
+      return;
+    }
     await this.startPrint(f.attendee, { reprint: f.reprint });
+  }
+
+  private renderBase(a: Attendee) {
+    const prof = this.activeProfile();
+    return {
+      template: this.savedTemplate?.template && this.design ? (this.savedTemplate.template as Record<string, unknown>) : this.activeTemplateId(),
+      design: this.design ? ($state.snapshot(this.design) as DesignOptions) : null,
+      attendee: toRenderAttendee(a),
+      context: this.renderContext(),
+      printerMarginMm: prof?.printableMarginMm ?? 4,
+      calibration: prof ? { offsetXmm: prof.offsetXmm, offsetYmm: prof.offsetYmm, scalePct: prof.scalePct } : undefined,
+      prof,
+    };
+  }
+
+  /** The tablet printed the badge itself: keep the local counters honest. */
+  private markPrinted(a: Attendee) {
+    const local = { ...a, printedCount: a.printedCount + 1, lastPrintedAt: new Date().toISOString(), checkedInAt: a.checkedInAt ?? new Date().toISOString() };
+    this.index.upsert(local);
+    this.dataVersion++;
+    this.persistAttendeesSoon();
+    if (this.flow) this.flow.attendee = local;
+  }
+
+  /** usb-direct: render at 600 dpi + encode in the worker, then write over WebUSB. */
+  async printUsb(a: Attendee): Promise<void> {
+    const f = this.flow;
+    if (!f) return;
+    const job: PrintJob = { id: `usb-${Date.now().toString(36)}`, attendeeId: a.id, attendeeName: `${a.first} ${a.last}`, state: 'rendering', printer: 'usb-direct', createdAt: new Date().toISOString() };
+    f.job = job;
+    try {
+      const { render } = await import('./renderer.ts');
+      const { prof, ...base } = this.renderBase(a);
+      const t0 = performance.now();
+      const r = await render({ ...base, mode: 'pantum', pantum: { profile: prof ? ($state.snapshot(prof) as MediaProfile) : null } });
+      this.perf.usbEncodeMs = performance.now() - t0;
+      if (!r.job) throw new Error('The driver produced no data');
+      if (this.flow !== f) return;
+      f.job = { ...job, state: 'sending' };
+      await usbPrinter.write(r.job, (x) => {
+        if (x >= 1 && this.flow === f && f.job) f.job = { ...f.job, state: 'printing' };
+      });
+      if (this.flow !== f) return;
+      // One-way stream: all bytes accepted = the printer has the job (first page ~8 s cold).
+      f.job = { ...job, state: 'printing' };
+      this.markPrinted(a);
+      setTimeout(() => {
+        if (this.flow === f && f.job) this.onFlowJob({ ...f.job, state: 'done' });
+      }, 2500);
+    } catch (e) {
+      if (this.flow === f) {
+        f.job = { ...job, state: 'failed', error: (e as Error).message };
+        f.error = `USB printer: ${(e as Error).message}`;
+      }
+    }
   }
 
   private async printDialog(a: Attendee) {
     try {
       const { render } = await import('./renderer.ts');
       const { printViaDialog } = await import('./print-dialog.ts');
-      const prof = this.activeProfile();
-      const r = await render({
-        template: this.savedTemplate?.template && this.design ? (this.savedTemplate.template as Record<string, unknown>) : this.activeTemplateId(),
-        design: this.design ? ($state.snapshot(this.design) as DesignOptions) : null,
-        attendee: toRenderAttendee(a),
-        context: this.renderContext(),
-        mode: 'print',
-        dpi: 300,
-        printerMarginMm: prof?.printableMarginMm ?? 4,
-        calibration: prof ? { offsetXmm: prof.offsetXmm, offsetYmm: prof.offsetYmm, scalePct: prof.scalePct } : undefined,
-      });
+      const { prof: _p, ...base } = this.renderBase(a);
+      const r = await render({ ...base, mode: 'print', dpi: 300 });
       await printViaDialog([r.png!], { widthMm: r.pageMm!.width, heightMm: r.pageMm!.height }, `${a.first} ${a.last}`);
-      if (!a.id.startsWith('local-') && this.conn === 'online') {
-        // keep the station's printed counter honest even though it didn't print
-        void this.station.patchAttendee(a.id, { printedCount: a.printedCount + 1 } as Partial<Attendee>).catch(() => undefined);
-      }
-      const local = { ...a, printedCount: a.printedCount + 1, lastPrintedAt: new Date().toISOString(), checkedInAt: a.checkedInAt ?? new Date().toISOString() };
-      this.index.upsert(local);
-      this.dataVersion++;
-      if (this.flow) this.flow.attendee = local;
+      this.markPrinted(a);
       this.go({ name: 'success' });
     } catch (e) {
       if (this.flow) this.flow.error = `Print dialog failed: ${(e as Error).message}`;

@@ -6,11 +6,12 @@ import { HttpError } from '../http.ts';
 import type { Logger } from '../log.ts';
 import type { DriverOption } from '../media.ts';
 import { newId, nowIso, parseJson } from '../util.ts';
-import { type BackendKind, type PrintBackend, PrintError, type PrinterStatusLite } from './backend.ts';
+import { BACKEND_KINDS, type BackendKind, type PrintBackend, PrintError, type PrinterStatusLite } from './backend.ts';
 import { CupsBackend, type CupsDiscovery, discoverCups, type Ieee1284Id, parseDeviceId } from './cups.ts';
 import type { Exec } from './exec.ts';
 import { IppBackend } from './ipp.ts';
 import { browseIppPrinters, type DiscoveredIppPrinter, type MdnsBrowseOptions } from './mdns.ts';
+import { discoverUsbDirect, USB_DIRECT_AUTO, UsbDirectBackend, validateUsbDevicePath } from './usb-direct.ts';
 import { VirtualBackend } from './virtual.ts';
 
 export interface PrinterRecord {
@@ -90,6 +91,8 @@ export interface PrintersOptions {
   ippTimeoutMs?: number;
   mdns?: MdnsBrowseOptions;
   readSysDeviceIds?: () => string[];
+  /** usb-direct: sysfs + device roots (defaults /sys/class/usbmisc, /dev/usb; tests point these at temp dirs). */
+  usb?: { sysRoot?: string; devRoot?: string };
   onStatus?: (p: PrinterRecord) => void;
 }
 
@@ -149,17 +152,32 @@ export class Printers {
       if (!o.queue) throw new HttpError(400, 'queue is required for a cups printer');
       return new CupsBackend({ queue: o.queue, exec: this.o.exec, spoolDir: join(this.o.dataDir, 'spool'), readSysDeviceIds: this.o.readSysDeviceIds });
     }
+    if (kind === 'usb-direct') {
+      try {
+        return new UsbDirectBackend({ uri: o.uri ?? USB_DIRECT_AUTO, sysRoot: this.o.usb?.sysRoot, devRoot: this.o.usb?.devRoot });
+      } catch (e) {
+        throw new HttpError(400, (e as Error).message);
+      }
+    }
     if (kind === 'virtual') return new VirtualBackend({ outDir: this.virtualOutDir, printMs: this.o.virtualPrintMs });
-    throw new HttpError(400, `unknown backend ${String(kind)} (cups, ipp or virtual)`);
+    throw new HttpError(400, `unknown backend ${String(kind)} (${BACKEND_KINDS.join(', ')})`);
   }
 
   /** Add a printer after probing it (capabilities, driver options, device id, status). */
   async add(body: Record<string, unknown>): Promise<PrinterRecord> {
     const kind = body.backend as BackendKind;
-    if (!['cups', 'ipp', 'virtual'].includes(kind)) throw new HttpError(400, 'backend must be cups, ipp or virtual');
+    if (!BACKEND_KINDS.includes(kind)) throw new HttpError(400, `backend must be one of ${BACKEND_KINDS.join(', ')}`);
     const queue = kind === 'cups' ? String(body.queue ?? '').trim() : null;
     if (kind === 'cups' && !queue) throw new HttpError(400, 'queue is required for a cups printer');
-    const uri = kind === 'ipp' ? normalisePrinterUri(String(body.uri ?? body.address ?? '')) : null;
+    let uri: string | null = null;
+    if (kind === 'ipp') uri = normalisePrinterUri(String(body.uri ?? body.address ?? ''));
+    else if (kind === 'usb-direct') {
+      try {
+        uri = validateUsbDevicePath(String(body.uri ?? body.device ?? USB_DIRECT_AUTO), this.o.usb?.devRoot);
+      } catch (e) {
+        throw new HttpError(400, (e as Error).message);
+      }
+    }
     const backend = this.makeBackend(kind, { queue, uri });
     let probe;
     try {
@@ -243,6 +261,16 @@ export class Printers {
       }
       if (p.backend === 'ipp' && typeof body.uri === 'string' && body.uri.trim()) {
         this.db.run('UPDATE printers SET uri = ?, updated_at = ? WHERE id = ?', normalisePrinterUri(body.uri), nowIso(), id);
+        this.backends.delete(id);
+      }
+      if (p.backend === 'usb-direct' && typeof body.uri === 'string' && body.uri.trim()) {
+        let dev: string;
+        try {
+          dev = validateUsbDevicePath(body.uri, this.o.usb?.devRoot);
+        } catch (e) {
+          throw new HttpError(400, (e as Error).message);
+        }
+        this.db.run('UPDATE printers SET uri = ?, updated_at = ? WHERE id = ?', dev, nowIso(), id);
         this.backends.delete(id);
       }
     });
@@ -341,22 +369,29 @@ export class Printers {
     this.poller = null;
   }
 
-  /** CUPS queues + USB devices (lpinfo) + mDNS IPP printers, in parallel. */
+  /** CUPS queues + USB devices (lpinfo) + usblp devices for usb-direct + mDNS IPP printers, in parallel. */
   async discover(o: { mdnsTimeoutMs?: number } = {}): Promise<{
     cups: CupsDiscovery;
+    usbDirect: Awaited<ReturnType<typeof discoverUsbDirect>>;
     mdns: DiscoveredIppPrinter[];
     configured: { id: string; backend: BackendKind; queue: string | null; uri: string | null }[];
     recommendation: string;
   }> {
-    const [cups, mdns] = await Promise.all([
+    const [cups, usbDirect, mdns] = await Promise.all([
       discoverCups(this.o.exec, this.o.readSysDeviceIds).catch((e) => ({ available: false, queues: [], usbDevices: [], error: (e as Error).message }) as CupsDiscovery),
+      discoverUsbDirect(this.o.usb),
       browseIppPrinters({ ...this.o.mdns, timeoutMs: o.mdnsTimeoutMs ?? this.o.mdns?.timeoutMs ?? 3000 }).catch(() => [] as DiscoveredIppPrinter[]),
     ]);
     const configured = this.list().map((p) => ({ id: p.id, backend: p.backend, queue: p.queue, uri: p.uri }));
     let recommendation: string;
     const pantumQueue = cups.queues.find((q) => q.pantum || q.usb);
     const usbNoQueue = cups.usbDevices.find((d) => !d.hasQueue);
-    if (pantumQueue) recommendation = `Use the CUPS queue "${pantumQueue.queue}" (backend cups) — silent printing with all driver settings.`;
+    const direct = usbDirect.find((d) => d.supported);
+    if (direct)
+      recommendation = `Use backend usb-direct with ${direct.path} (${direct.model ?? 'Pantum'}) — our own driver, no CUPS needed.${
+        pantumQueue ? ` Do not also print to it through the CUPS queue "${pantumQueue.queue}".` : ''
+      }`;
+    else if (pantumQueue) recommendation = `Use the CUPS queue "${pantumQueue.queue}" (backend cups) — silent printing with all driver settings.`;
     else if (usbNoQueue)
       recommendation = usbNoQueue.id?.driverlessHint
         ? `USB printer ${usbNoQueue.makeAndModel ?? usbNoQueue.uri} advertises a driverless command set — create a CUPS queue with model "everywhere" or use ipp-usb + the ipp backend.`
@@ -364,6 +399,6 @@ export class Printers {
     else if (mdns.length) recommendation = `Network printer ${mdns[0]!.name} found — add it with backend ipp (driverless).`;
     else if (!cups.available) recommendation = 'No CUPS on this station and no network printers found. On Android use the kiosk print-dialog path, or run the station on an x86 box with CUPS + Pantum driver.';
     else recommendation = 'No printers found. Check the USB cable / power, or add a printer by IP address.';
-    return { cups, mdns, configured, recommendation };
+    return { cups, usbDirect, mdns, configured, recommendation };
   }
 }

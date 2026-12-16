@@ -61,6 +61,7 @@ export async function createHub(opts: CreateHubOptions): Promise<Hub> {
   const realtime = new Realtime();
   const store = new SqliteStore(db, (msg) => realtime.broadcast(msg), now);
   const notify = new NotifyService(store, db, config, log, now);
+  notify.deliver = (deviceId, msg) => void realtime.toDevice(deviceId, msg);
   const approvals = new ApprovalService(store, notify, log, now);
   const bus = new BusImpl(store, realtime, db, now);
   const helpers = new HelperBridge(store, realtime, log, now);
@@ -87,10 +88,12 @@ export async function createHub(opts: CreateHubOptions): Promise<Hub> {
   }
 
   // 4. HTTP
-  const app = Fastify({ logger: false, bodyLimit: 1024 * 1024, trustProxy: true });
+  // X-Forwarded-For is only believed from a reverse proxy on this machine, so per-IP limits on the
+  // public pairing/bootstrap endpoints cannot be dodged with a forged header.
+  const app = Fastify({ logger: false, bodyLimit: 1024 * 1024, trustProxy: 'loopback' });
   await app.register(cors, { origin: true, credentials: false, methods: ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE', 'OPTIONS'] });
   app.setErrorHandler(errorHandler(log));
-  await registerCoreRoutes(app, { ctx, store, auth, approvals, bus, notify, helpers, orchestrator, startedAt });
+  await registerCoreRoutes(app, { ctx, store, auth, approvals, bus, notify, helpers, orchestrator, realtime, startedAt });
   await app.register(async (scope) => {
     await integ.routes(scope);
   });

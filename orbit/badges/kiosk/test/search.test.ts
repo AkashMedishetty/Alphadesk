@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { AttendeeIndex, fold, fuzzyPrefix, tokenize } from '../src/lib/search.ts';
+import { AttendeeIndex, fold, fuzzyPrefix, tokenize, type Searchable } from '../src/lib/search.ts';
 import { makeAttendees } from '../src/mock/data.ts';
 
-const people = [
+const people: Searchable[] = [
   { id: '1', code: 'ORB-00001', first: 'Anita', last: 'Rao', company: 'Saffron Hospitality', email: 'anita@example.com' },
   { id: '2', code: 'ORB-00002', first: 'Anand', last: 'Krishnan', company: 'Blue Lotus Events' },
   { id: '3', code: 'ORB-00003', first: 'José', last: 'Müller-García', company: 'Acme' },
@@ -42,7 +42,7 @@ describe('AttendeeIndex', () => {
   it('matches accent-insensitive and hyphenated names', () => {
     expect(idx.search('jose muller')[0]!.item.id).toBe('3');
     expect(idx.search('garcia')[0]!.item.id).toBe('3');
-    expect(idx.search('obrien')).toHaveLength(0); // tokens split on apostrophe
+    expect(idx.search('obrien')[0]!.item.id).toBe('4'); // apostrophe splits tokens; the typo pass still finds O’Brien
     expect(idx.search('o brien')[0]!.item.id).toBe('4');
   });
 
@@ -91,13 +91,20 @@ describe('AttendeeIndex', () => {
   it('meets the 50 ms budget with 20k attendees (x86; budget is for the tablet)', () => {
     const big = new AttendeeIndex(makeAttendees(20000, 7));
     const qs = ['a', 'an', 'ana', 'anan', 'ananya', 'ananya s', 'ananya sh', 'kapoor', 'blue lotus', 'micheal'];
+    for (const q of qs) big.search(q); // JIT warm-up, as after the first few keystrokes on the kiosk
     let worst = 0;
     for (const q of qs) {
-      const t0 = performance.now();
-      big.search(q);
-      worst = Math.max(worst, performance.now() - t0);
+      const runs: number[] = [];
+      for (let r = 0; r < 3; r++) {
+        big.search('zzz'); // reset incremental narrowing so every query is a full scan
+        const t0 = performance.now();
+        big.search(q);
+        runs.push(performance.now() - t0);
+      }
+      worst = Math.max(worst, runs.sort((a, b) => a - b)[1]!);
     }
-    // ~4–6x slower on a Snapdragon 625 → stays < 50 ms when this is < 10 ms.
-    expect(worst).toBeLessThan(25);
+    // Typed queries narrow the previous result set, so real keystrokes are cheaper than this full-scan
+    // worst case. ~4–6x slower on a Snapdragon 625 → < 50 ms needs < ~10 ms here (shared CI box: allow 15).
+    expect(worst).toBeLessThan(15);
   });
 });

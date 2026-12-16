@@ -24,7 +24,7 @@
 </script>
 
 <div class="staff">
-  <nav class="rail" aria-label="Staff">
+  <nav class="rail" aria-label="Staff" data-hscroll>
     <div class="who">
       <span class="logo"><Icon name="badge" size={18} stroke={2.2} /></span>
       <div class="wt">
@@ -44,7 +44,7 @@
     </ul>
     <div class="foot">
       <StatusPill onclick={() => app.go({ name: 'staff', tab: 'settings' })} />
-      <button class="btn lock" onclick={() => app.lockStaff()}><Icon name="lock" size={18} /> Lock & exit</button>
+      <button class="btn lock" onclick={() => app.lockStaff()} aria-label="Lock and exit staff mode"><Icon name="lock" size={18} /> <span class="lbl">Lock & exit</span></button>
     </div>
   </nav>
 
@@ -296,7 +296,7 @@
 
   @media (orientation: portrait) {
     .staff {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       grid-template-rows: auto minmax(0, 1fr);
     }
     .rail {
@@ -338,12 +338,21 @@
     .lock {
       width: auto;
       white-space: nowrap;
+      padding: 0 14px;
+    }
+    /* icon-only in the top bar so all seven tabs fit at 600px */
+    .lock :global(.lbl) {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
     }
     .page {
       padding: 18px 16px 40px;
     }
     .staff :global(.cols) {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 </style>

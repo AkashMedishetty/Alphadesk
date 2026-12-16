@@ -27,12 +27,12 @@ export interface ClientOptions {
   remoteDesktop?: typeof remoteDesktop;
 }
 
-export function wsUrl(hubUrl: string, token: string): string {
+/** The hub's WebSocket URL. The device token goes in the Authorization header, never in the URL (logs). */
+export function wsUrl(hubUrl: string): string {
   const u = new URL(hubUrl);
   u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:';
   u.pathname = `${u.pathname.replace(/\/+$/, '')}/ws`;
   u.search = '';
-  u.searchParams.set('token', token);
   return u.toString();
 }
 
@@ -118,8 +118,12 @@ export class HelperClient extends EventEmitter {
 
   private connect(): void {
     if (this.stopped) return;
-    const url = wsUrl(this.cfg.hubUrl, this.cfg.token);
-    const ws = new WebSocket(url, { handshakeTimeout: 15_000, perMessageDeflate: false, headers: { 'User-Agent': `orbit-helper/${HELPER_VERSION}` } });
+    const url = wsUrl(this.cfg.hubUrl);
+    const ws = new WebSocket(url, {
+      handshakeTimeout: 15_000,
+      perMessageDeflate: false,
+      headers: { 'User-Agent': `orbit-helper/${HELPER_VERSION}`, Authorization: `Bearer ${this.cfg.token}` },
+    });
     this.ws = ws;
     this.authFailed = false;
 

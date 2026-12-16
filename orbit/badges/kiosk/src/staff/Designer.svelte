@@ -35,7 +35,7 @@
     context: { ...app.renderContext(), backText: d.backText || app.settings.backText || '' },
     mode: view === 'page' ? ('page' as const) : ('face' as const),
     face: view === 'back' ? ('back' as const) : ('front' as const),
-    dpi: view === 'page' ? 150 : 300,
+    // no dpi: the worker renders previews at the canvas' pixel size
     printerMarginMm: app.activeProfile()?.printableMarginMm ?? 4,
   });
 
@@ -116,8 +116,8 @@
       app.savedTemplate = saved;
       await app.kv.set('design', design);
       await app.kv.set('template', saved);
-      if (app.settings.defaultTemplate !== design.baseId) {
-        app.settings = await app.station.saveSettings({ defaultTemplate: design.baseId });
+      if (app.settings.defaultTemplate !== 'custom') {
+        await app.saveSettings({ defaultTemplate: 'custom' });
       }
       dirty = false;
       app.toast('ok', 'Badge design saved — kiosks and the station now use it');
@@ -188,6 +188,7 @@
     <section class="panel">
       <h2><Icon name="badge" size={18} /> Category band</h2>
       <table class="tbl cats">
+        <colgroup><col style="width:32%" /><col /><col style="width:100px" /></colgroup>
         <thead><tr><th>Category</th><th>Printed as</th><th>Style</th></tr></thead>
         <tbody>
           {#each cats as c}
@@ -290,10 +291,13 @@
   }
   .tn small {
     font-size: 11.5px;
+    line-height: 1.35;
     color: var(--ink-3);
-    white-space: nowrap;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     overflow: hidden;
-    text-overflow: ellipsis;
   }
   .layout {
     display: grid;
@@ -362,11 +366,22 @@
     accent-color: var(--accent);
     height: 32px;
   }
+  .cats {
+    table-layout: fixed;
+  }
   .cats td {
     padding: 6px 8px;
   }
+  .cats .input.mini {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+  }
   .cn {
     font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .bandbtn {
     min-width: 82px;
@@ -407,7 +422,7 @@
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
     .layout {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
     .pv {
       position: static;

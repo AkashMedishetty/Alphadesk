@@ -114,11 +114,14 @@ export function choosePrinterInterface(device: UsbDeviceLike): PrinterInterfaceC
 }
 
 export class WebUsbPrinterTransport implements PrinterTransport {
-  private constructor(
-    readonly device: UsbDeviceLike,
-    readonly iface: PrinterInterfaceChoice,
-    private readonly chunkSize: number,
-  ) {}
+  readonly device: UsbDeviceLike;
+  readonly iface: PrinterInterfaceChoice;
+  private readonly chunkSize: number;
+  private constructor(device: UsbDeviceLike, iface: PrinterInterfaceChoice, chunkSize: number) {
+    this.device = device;
+    this.iface = iface;
+    this.chunkSize = chunkSize;
+  }
 
   /** Opens the device, selects the configuration and claims the printer interface. */
   static async open(device: UsbDeviceLike, opts: { chunkSize?: number } = {}): Promise<WebUsbPrinterTransport> {

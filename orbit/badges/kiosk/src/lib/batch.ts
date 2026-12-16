@@ -2,12 +2,15 @@
  * Batch pre-printing controller: sends print requests for a list of attendees one by one (the
  * station queues them; we keep ≤ `concurrency` in flight so pausing stops the printer quickly),
  * with pause/resume/cancel, per-item retry on transient errors and progress callbacks.
- * Multi-up templates (A4 4-up) are grouped by the station; we just send attendees in order.
+ * Items are whatever the caller sends per request — the Batch screen uses one item per sheet
+ * (a group of attendees laid out by the station's batch endpoint).
  */
 
 export interface BatchItem {
   id: string;
   label: string;
+  /** Attendee ids printed by this item (one sheet). */
+  ids?: string[];
 }
 
 export type BatchStatus = 'idle' | 'running' | 'paused' | 'done' | 'canceled';

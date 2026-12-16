@@ -51,7 +51,7 @@ const BASE = process.env.ORBIT_URL || 'http://localhost:8802';
   await page.click('.screen-head .btn');
   await page.fill('.manual input.input', 'Smoke test reminder');
   await page.click('.manual button[type=submit]');
-  await page.waitForSelector('text=Smoke test reminder');
+  await page.waitForSelector('main .rem:has-text("Smoke test reminder") >> visible=true'); // Now stays mounted (hidden) too
   const row = page.locator('.rem', { hasText: 'Smoke test reminder' });
   await row.locator('.chk').click();
   await page.waitForFunction(() => [...document.querySelectorAll('.rem.done .title')].some((t) => t.textContent.includes('Smoke test reminder')));

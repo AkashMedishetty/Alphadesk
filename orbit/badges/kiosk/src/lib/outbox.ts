@@ -16,7 +16,7 @@ export type OutboxOp =
   | { kind: 'checkin'; ref: { id?: string; code?: string } }
   | { kind: 'register'; tempId: string; data: NewAttendee }
   | { kind: 'patch'; id: string; patch: Partial<Attendee> }
-  | { kind: 'print'; attendeeId: string; template?: string; copies?: number };
+  | { kind: 'print'; attendeeId: string; template?: string; copies?: number; profileId?: string; requestId?: string };
 
 export interface OutboxItem {
   seq: number;
@@ -146,7 +146,7 @@ export class Outbox {
         await station.patchAttendee(op.id, op.patch);
         return;
       case 'print':
-        await station.print({ attendeeId: op.attendeeId, template: op.template, copies: op.copies });
+        await station.print({ attendeeId: op.attendeeId, template: op.template, copies: op.copies, profileId: op.profileId, requestId: op.requestId });
         return;
     }
   }

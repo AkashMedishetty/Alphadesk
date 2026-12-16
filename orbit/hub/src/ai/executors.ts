@@ -5,6 +5,7 @@
  */
 import type { Approval, Channel, ID } from '../../../shared/protocol.ts';
 import type { HubContext, Orchestrator } from '../context.ts';
+import { approvedDeviceRequest } from '../util/device-actions.ts';
 import { truncate } from './util.ts';
 
 export const NOT_SENT_NOTE = '(not sent — integration not configured)';
@@ -94,13 +95,25 @@ export function registerExecutors(ctx: HubContext, orchestrator: () => Orchestra
   });
 
   ctx.approvals.registerExecutor('run_on_device', async (approval, editedText) => {
-    const deviceId = str(approval.payload.deviceId);
-    if (!deviceId) throw new Error('payload.deviceId missing');
-    const args = { ...((approval.payload.args ?? {}) as Record<string, unknown>) };
-    if (editedText !== undefined && editedText.trim()) args.command = editedText;
-    const result = await ctx.helpers.request(deviceId, 'run', args, 120_000);
+    // Strict: only the approved action + its schema-checked args (with the human's edit) are sent.
+    const { deviceId, action, args } = approvedDeviceRequest(approval.payload, editedText);
+    const result = await ctx.helpers.request(deviceId, action, args, action === 'run' ? 120_000 : 15_000);
     const text = typeof result === 'string' ? result : JSON.stringify(result ?? 'ok');
     return truncate(text, 4000);
+  });
+
+  // 'other' approvals carry an `op`. Today: vendor contact changes the AI proposed (a changed phone or
+  // email redirects every later approved send, so a human confirms the exact diff).
+  ctx.approvals.registerExecutor('other', async (approval) => {
+    if (approval.payload.op !== 'update_vendor_contact') throw new Error(`Unknown operation "${String(approval.payload.op)}"`);
+    const vendorId = str(approval.payload.vendorId);
+    const vendor = vendorId ? ctx.store.get('vendors', vendorId) : undefined;
+    if (!vendor) throw new Error('Vendor no longer exists');
+    const patch: { phone?: string; email?: string; updatedAt: string } = { updatedAt: ctx.now().toISOString() };
+    if (str(approval.payload.phone)) patch.phone = str(approval.payload.phone);
+    if (str(approval.payload.email)) patch.email = str(approval.payload.email);
+    ctx.store.patch('vendors', vendor.id, patch);
+    return `Updated contact for ${vendor.name}`;
   });
 
   ctx.approvals.registerExecutor('agent_session', async (approval, editedText) => {

@@ -83,7 +83,9 @@ export class ApprovalService implements Approvals {
 
     const decidedAt = this.now().toISOString();
     if (input.decision === 'reject') {
-      return this.store.patch('approvals', id, { state: 'rejected', decidedAt, decidedBy: input.user.id })!;
+      const rejected = this.store.patch('approvals', id, { state: 'rejected', decidedAt, decidedBy: input.user.id })!;
+      this.settleCommand(rejected.commandId);
+      return rejected;
     }
 
     const patch: Partial<Approval> = { state: 'approved', decidedAt, decidedBy: input.user.id };
@@ -121,6 +123,7 @@ export class ApprovalService implements Approvals {
 
   private finish(approval: Approval, state: 'executed' | 'failed', result: string): Approval {
     const updated = this.store.patch('approvals', approval.id, { state, result }) ?? { ...approval, state, result };
+    this.settleCommand(approval.commandId);
     if (state === 'failed') {
       this.notify.notice({
         level: 'warn',
@@ -139,9 +142,37 @@ export class ApprovalService implements Approvals {
     for (const a of this.store.list('approvals', { state: 'pending' })) {
       if (Date.parse(a.createdAt) <= cutoff) {
         this.store.patch('approvals', a.id, { state: 'expired', decidedAt: now.toISOString() });
+        this.settleCommand(a.commandId);
         n++;
       }
     }
     return n;
+  }
+
+  /** Rejects every pending approval a command prepared (the command was cancelled). Returns how many. */
+  withdrawForCommand(commandId: ID, userId?: ID): number {
+    const decidedAt = this.now().toISOString();
+    let n = 0;
+    for (const a of this.store.list('approvals', { state: 'pending', commandId })) {
+      this.store.patch('approvals', a.id, { state: 'rejected', decidedAt, decidedBy: userId, result: 'Withdrawn: the command was cancelled' });
+      n++;
+    }
+    return n;
+  }
+
+  /**
+   * A command that ended in 'waiting_approval' is finished once none of its approvals are still
+   * pending or running: mark it done (the approvals carry their own results).
+   */
+  private settleCommand(commandId: ID | undefined): void {
+    if (!commandId) return;
+    const cmd = this.store.get('commands', commandId);
+    if (!cmd || cmd.state !== 'waiting_approval') return;
+    const open = cmd.approvalIds.some((id) => {
+      const a = this.store.get('approvals', id);
+      return a !== undefined && (a.state === 'pending' || a.state === 'approved');
+    });
+    if (open) return;
+    this.store.patch('commands', commandId, { state: 'done', finishedAt: cmd.finishedAt ?? this.now().toISOString() });
   }
 }

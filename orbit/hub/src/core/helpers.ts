@@ -18,6 +18,7 @@ export interface ClipboardState {
 }
 
 const MAX_CLIPBOARD = 100_000;
+export const CLIPBOARD_TTL_MS = 10 * 60 * 1000;
 
 /** Bridges hub ↔ desktop helpers over the shared WebSocket (devices of kind 'helper'). */
 export class HelperBridge implements Helpers {
@@ -91,8 +92,16 @@ export class HelperBridge implements Helpers {
     this.store.kv.set('clipboard', state);
   }
 
+  /** The last synced clipboard, or empty once it is older than CLIPBOARD_TTL_MS (it may hold secrets). */
   getClipboard(): ClipboardState {
-    return this.store.kv.get<ClipboardState>('clipboard') ?? { text: '', at: new Date(0).toISOString() };
+    const empty = { text: '', at: new Date(0).toISOString() };
+    const state = this.store.kv.get<ClipboardState>('clipboard');
+    if (!state) return empty;
+    if (this.now().getTime() - Date.parse(state.at) > CLIPBOARD_TTL_MS) {
+      if (state.text) this.store.kv.set<ClipboardState>('clipboard', empty); // wipe it at rest too
+      return empty;
+    }
+    return state;
   }
 
   /** Stores clipboard text and pushes clipboard.set to the given helper (or all online helpers). */

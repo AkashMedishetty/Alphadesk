@@ -14,7 +14,9 @@
     "types": ["svelte", "vite/client", "node"],
     "paths": {
       "@orbit/badge-core": ["../core/src/index.ts"],
-      "@orbit/badge-core/*": ["../core/src/*"]
+      "@orbit/badge-core/*": ["../core/src/*"],
+      "@orbit/pantum-driver": ["../driver/src/index.ts"],
+      "@orbit/pantum-driver/webusb": ["../driver/src/transport/webusb.ts"]
     }
   },
   "include": ["src/**/*.ts", "src/**/*.svelte", "test/**/*.ts", "vite.config.ts", "../core/src/types/*.d.ts"]

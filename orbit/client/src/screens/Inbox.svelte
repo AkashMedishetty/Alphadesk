@@ -168,7 +168,7 @@
                 <span class="meta">{relative(t.last.receivedAt, store.now)}</span>
               </span>
               <span class="sub clamp-2">
-                {#if t.last.direction === 'out'}<span class="faint">You: </span>{/if}{t.last.subject ? t.last.subject + ' — ' : ''}{t.last.body}
+                {#if t.last.direction === 'out'}<span class="faint">{'You: '}</span>{/if}{t.last.subject ? t.last.subject + ' — ' : ''}{t.last.body}
               </span>
               {#if t.triage || t.draftApprovalId}
                 <span class="tags">

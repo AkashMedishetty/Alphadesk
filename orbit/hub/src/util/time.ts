@@ -73,28 +73,32 @@ export function addZonedDays(date: Date, days: number, tz: string): Date {
   return new Date(d.getTime() + p.second * 1000 + (date.getTime() % 1000));
 }
 
-/** Same wall-clock time `months` later in `tz`, clamped to the month's last day (Jan 31 → Feb 28). */
-export function addZonedMonths(date: Date, months: number, tz: string): Date {
+/**
+ * Same wall-clock time `months` later in `tz`, clamped to the month's last day (Jan 31 → Feb 28).
+ * `anchorDay` (1-31) is the day to aim for instead of `date`'s own day, so a clamped step does not
+ * stick: Jan 31 → Feb 28 → Mar 31 with anchorDay 31.
+ */
+export function addZonedMonths(date: Date, months: number, tz: string, anchorDay?: number): Date {
   const p = zonedParts(date, tz);
   const target = new Date(Date.UTC(p.year, p.month - 1 + months, 1));
   const ty = target.getUTCFullYear();
   const tm = target.getUTCMonth() + 1;
   const lastDay = new Date(Date.UTC(ty, tm, 0)).getUTCDate();
-  const d = zonedTime(ty, tm, Math.min(p.day, lastDay), p.hour, p.minute, tz);
+  const d = zonedTime(ty, tm, Math.min(anchorDay ?? p.day, lastDay), p.hour, p.minute, tz);
   return new Date(d.getTime() + p.second * 1000);
 }
 
 export type Repeat = 'daily' | 'weekdays' | 'weekly' | 'monthly';
 
-/** One recurrence step after `from`. */
-export function nextOccurrence(from: Date, repeat: Repeat, tz: string): Date {
+/** One recurrence step after `from`. `anchorDay` is the monthly day-of-month to keep (see addZonedMonths). */
+export function nextOccurrence(from: Date, repeat: Repeat, tz: string, anchorDay?: number): Date {
   switch (repeat) {
     case 'daily':
       return addZonedDays(from, 1, tz);
     case 'weekly':
       return addZonedDays(from, 7, tz);
     case 'monthly':
-      return addZonedMonths(from, 1, tz);
+      return addZonedMonths(from, 1, tz, anchorDay);
     case 'weekdays': {
       let d = addZonedDays(from, 1, tz);
       while ([0, 6].includes(zonedParts(d, tz).weekday)) d = addZonedDays(d, 1, tz);
@@ -103,10 +107,14 @@ export function nextOccurrence(from: Date, repeat: Repeat, tz: string): Date {
   }
 }
 
-/** First occurrence strictly after `now`, stepping from `due` (which is <= now). Bounded for safety. */
-export function rollForward(due: Date, repeat: Repeat, now: Date, tz: string): Date {
+/**
+ * First occurrence strictly after `now`, stepping from `due` (which is <= now). Bounded for safety.
+ * Monthly steps keep `anchorDay` (default: `due`'s own day in `tz`).
+ */
+export function rollForward(due: Date, repeat: Repeat, now: Date, tz: string, anchorDay?: number): Date {
+  const anchor = anchorDay ?? zonedParts(due, tz).day;
   let d = due;
-  for (let i = 0; i < 2000 && d.getTime() <= now.getTime(); i++) d = nextOccurrence(d, repeat, tz);
+  for (let i = 0; i < 2000 && d.getTime() <= now.getTime(); i++) d = nextOccurrence(d, repeat, tz, anchor);
   return d;
 }
 

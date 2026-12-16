@@ -15,8 +15,11 @@
     void app.dataVersion;
     const t0 = performance.now();
     hits = q.trim().length ? app.search(q, 24) : [];
-    searchMs = performance.now() - t0;
-    app.perf.searchMs = searchMs;
+    // Local first: reading `searchMs` back inside this effect would make it depend on the state it
+    // just wrote and re-run itself (dozens of searches per keystroke on a throttled CPU).
+    const ms = performance.now() - t0;
+    searchMs = ms;
+    app.perf.searchMs = ms;
   });
 
   onMount(() => {
@@ -127,6 +130,7 @@
     height: 100%;
     display: grid;
     grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     background: var(--bg);
   }
   header {
@@ -318,7 +322,7 @@
       padding-right: 16px;
     }
     .grid {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
     .ttl {
       display: none;

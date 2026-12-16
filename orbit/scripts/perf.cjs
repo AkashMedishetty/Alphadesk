@@ -72,7 +72,7 @@ async function measure(browser, viewport) {
   const cdp = await ctx.newCDPSession(page);
   await page.goto(BASE + '/#/', { waitUntil: 'networkidle' });
   await page.waitForSelector('.now');
-  await page.waitForTimeout(1500); // snapshot persisted + idle preloads done
+  await page.waitForTimeout(9000); // snapshot persisted + idle preloads/pre-mounts done (as on a tablet left on)
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: RATE });
 
   log('loaded');
@@ -91,6 +91,21 @@ async function measure(browser, viewport) {
   }
 
   log('reloads ' + JSON.stringify(reloads));
+  // Cold switch straight after a reload (before the idle pre-mount has run), then let the app settle.
+  const coldSwitch = await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const t0 = performance.now();
+        location.hash = '#/events';
+        const check = () =>
+          [...document.querySelectorAll('main h1')].some((e) => e.checkVisibility() && /Events/.test(e.textContent))
+            ? requestAnimationFrame(() => resolve(performance.now() - t0))
+            : requestAnimationFrame(check);
+        requestAnimationFrame(check);
+      }),
+  );
+  await page.evaluate(() => (location.hash = '#/'));
+  await page.waitForTimeout(8000);
   // (c) route switches Now → Events → Inbox (hash change → heading rendered → next frame).
   const routes = [];
   for (let i = 0; i < 3; i++) {
@@ -105,7 +120,9 @@ async function measure(browser, viewport) {
             const re = src ? new RegExp(src) : null;
             const t0 = performance.now();
             const done = () => requestAnimationFrame(() => resolve(performance.now() - t0));
-            const ok = () => (re ? [...document.querySelectorAll('main h1, .screen h1')].some((e) => re.test(e.textContent)) : !!document.querySelector('.now'));
+            // Visible only: list screens stay mounted (hidden) once visited.
+            const vis = (e) => !!e && e.checkVisibility();
+            const ok = () => (re ? [...document.querySelectorAll('main h1, .screen h1')].some((e) => vis(e) && re.test(e.textContent)) : vis(document.querySelector('.now')));
             location.hash = h;
             const check = () => (ok() ? done() : requestAnimationFrame(check));
             requestAnimationFrame(check);
@@ -125,24 +142,26 @@ async function measure(browser, viewport) {
     await page.waitForSelector('.now');
     await page.click('#cmd');
     await page.fill('#cmd', `what's on today ${i}`);
-    const pending = page.evaluate(
-      () =>
-        new Promise((resolve) => {
-          let t0 = 0;
-          const input = document.querySelector('#cmd');
-          input.addEventListener('keydown', (e) => e.key === 'Enter' && (t0 = performance.now()), { capture: true, once: true });
-          const obs = new MutationObserver(() => {
-            const q = document.querySelector('[role=dialog] .q');
-            if (q && t0 && /what's on today/.test(q.textContent)) {
-              obs.disconnect();
-              requestAnimationFrame(() => resolve(performance.now() - t0));
-            }
-          });
-          obs.observe(document.body, { childList: true, subtree: true, characterData: true });
-        }),
-    );
+    // Install the listeners first (awaited) so Enter can never race ahead of them under throttling.
+    await page.evaluate(() => {
+      window.__submit = new Promise((resolve) => {
+        let t0 = 0;
+        const input = document.querySelector('#cmd');
+        input.addEventListener('keydown', (e) => e.key === 'Enter' && (t0 = performance.now()), { capture: true, once: true });
+        const obs = new MutationObserver(() => {
+          const q = document.querySelector('[role=dialog] .q');
+          if (q && t0 && /what's on today/.test(q.textContent)) {
+            obs.disconnect();
+            requestAnimationFrame(() => resolve(performance.now() - t0));
+          }
+        });
+        obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+      });
+    });
+    const pending = page.evaluate(() => window.__submit);
     await page.keyboard.press('Enter');
-    submits.push(await pending);
+    submits.push(await Promise.race([pending, new Promise((_, rej) => setTimeout(() => rej(new Error('optimistic card not seen')), 15000))]));
+    log('submit ' + i + ' ' + Math.round(submits[submits.length - 1]));
     await page.waitForFunction(() => performance.getEntriesByType('resource').some((r) => r.name.endsWith('/api/command') && r.responseEnd > 0));
     const ack = await page.evaluate(() => {
       const e = performance.getEntriesByType('resource').filter((r) => r.name.endsWith('/api/command')).pop();
@@ -164,6 +183,7 @@ async function measure(browser, viewport) {
       events: median(routes.filter((r) => r.to === '#/events').map((r) => r.ms)),
       inbox: median(routes.filter((r) => r.to === '#/inbox').map((r) => r.ms)),
       max: max(routes.map((r) => r.ms)),
+      coldAfterReloadMs: Math.round(coldSwitch),
     },
     e_cachedReload: {
       nowRenderedMs: median(reloads.map((r) => r.nowAt)),

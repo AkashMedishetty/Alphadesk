@@ -59,6 +59,29 @@
     }
   });
 
+  /**
+   * Keep-alive for the top-level list screens: once mounted they stay in the DOM (display:none when
+   * inactive), so switching tabs on the slow tablet is a visibility toggle instead of a full re-mount.
+   * Detail routes (/events/:id, /inbox/:thread, …) still mount fresh. The tab-bar screens are pre-mounted
+   * when the app is idle so even the first switch is instant.
+   */
+  const KEEP: Record<string, Loader | null> = {
+    '': null,
+    approvals: L.approvals,
+    inbox: L.inbox,
+    events: L.events,
+    reminders: L.reminders,
+    sessions: L.sessions,
+    devices: L.devices,
+    more: L.more,
+  };
+  const keepKey = $derived(!view.loader ? '' : parts.length <= 1 && (parts[0] ?? '') in KEEP ? (parts[0] ?? '') : null);
+  let kept = $state<string[]>([]);
+  const slots = $derived(keepKey !== null && !kept.includes(keepKey) ? [...kept, keepKey] : kept);
+  $effect(() => {
+    if (keepKey !== null && !kept.includes(keepKey)) kept.push(keepKey);
+  });
+
   let scroller: HTMLElement | undefined = $state();
   // New screen → start at the top.
   $effect(() => {
@@ -71,10 +94,25 @@
   $effect(() => {
     if (!store.token) return;
     const idle = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: object) => number }).requestIdleCallback;
-    const run = () => preload(Object.values(L).filter((l) => l !== L.onboarding));
-    const t = idle ? idle(run, { timeout: 4000 }) : setTimeout(run, 2500);
+    let cancelled = false;
+    const later = (fn: () => void, ms: number) => (idle ? idle(fn, { timeout: ms }) : setTimeout(fn, ms));
+    // Pre-mount the tab-bar screens one per idle slot (hidden), so the first tab switch is instant too.
+    const warm = ['', 'approvals', 'inbox', 'events'];
+    const mountNext = () => {
+      if (cancelled) return;
+      const k = warm.find((w) => !kept.includes(w));
+      if (k === undefined) return;
+      kept.push(k);
+      later(mountNext, 1500);
+    };
+    const run = () => {
+      if (cancelled) return;
+      preload(Object.values(L).filter((l) => l !== L.onboarding));
+      later(mountNext, 2000);
+    };
+    later(run, 4000);
     return () => {
-      if (!idle) clearTimeout(t);
+      cancelled = true;
     };
   });
 
@@ -117,10 +155,18 @@
         {#if store.conn !== 'live'}
           <div class="conn-float"><ConnPill /></div>
         {/if}
-        {#if view.loader}
+        {#each slots as k (k)}
+          {@const loader = KEEP[k]}
+          <div class="slot" hidden={k !== keepKey}>
+            {#if loader}
+              <Lazy {loader} />
+            {:else}
+              <Now />
+            {/if}
+          </div>
+        {/each}
+        {#if keepKey === null && view.loader}
           <Lazy loader={view.loader} props={view.props} />
-        {:else}
-          <Now />
         {/if}
       </main>
     </div>
@@ -160,6 +206,12 @@
     /* phone: leave room for the docked command bar + tab bar */
     padding-bottom: calc(var(--tabbar-h) + 72px + var(--safe-b));
     padding-top: var(--safe-t);
+  }
+  .slot {
+    display: contents;
+  }
+  .slot[hidden] {
+    display: none;
   }
   .conn-float {
     position: sticky;

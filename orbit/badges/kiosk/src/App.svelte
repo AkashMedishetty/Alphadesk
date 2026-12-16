@@ -57,6 +57,8 @@
     const onMq = () => (systemDark = mq.matches);
     mq.addEventListener?.('change', onMq);
 
+    // Demo/training mode only: expose the app for scripted walkthroughs (screenshots, perf runs).
+    if (mock) (window as unknown as { __kiosk?: typeof app }).__kiosk = app;
     void app.boot({ mock }).then(() => applyRoute(location.hash));
     const onHash = () => {
       const want = parseHash(location.hash);

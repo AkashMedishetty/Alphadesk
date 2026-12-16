@@ -66,7 +66,9 @@ export async function startStation(
   });
   const { url } = await station.listen();
   const req: TestStation['req'] = async (method, path, ro = {}) => {
-    const headers: Record<string, string> = { ...(ro.headers ?? {}) };
+    // no keep-alive: every test file restarts stations on the same port, and a pooled socket to a closed
+    // server would fail the next request with "other side closed"
+    const headers: Record<string, string> = { connection: 'close', ...(ro.headers ?? {}) };
     if (ro.token) headers.authorization = `Bearer ${ro.token}`;
     let body: string | undefined;
     if (ro.body !== undefined) {
@@ -83,8 +85,16 @@ export async function startStation(
     }
     return { status: res.status, body: parsed as any, headers: res.headers, text };
   };
-  const staff = (await req<{ token: string }>('POST', '/api/auth/pin', { body: { pin: '2468' } })).body.token;
-  const kiosk = (await req<{ token: string }>('POST', '/api/auth/pin', { body: { pin: '2468', kiosk: true, name: 'Tab 4' } })).body.token;
+  let staff: string;
+  let kiosk: string;
+  try {
+    staff = (await req<{ token: string }>('POST', '/api/auth/pin', { body: { pin: '2468' } })).body.token;
+    kiosk = (await req<{ token: string }>('POST', '/api/auth/pin', { body: { pin: '2468', kiosk: true, name: 'Tab 4' } })).body.token;
+  } catch (e) {
+    await station.close();
+    if (!o.keepDir) td.cleanup();
+    throw e;
+  }
   return {
     station,
     url,

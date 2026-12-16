@@ -185,7 +185,8 @@
     {:else}
       <div class="dry">
         {#if dry}
-          <strong>Dry run:</strong> {dry.created} new · {dry.updated} updated · {dry.skipped} skipped
+          <strong>Dry run:</strong> {dry.created} new · {dry.updated} updated · {dry.skipped} skipped{#if dry.duplicates} · {dry.duplicates} duplicate{dry.duplicates === 1 ? '' : 's'}{/if}
+          {#if dry.errors?.length}<span class="k" title={dry.errors.join('\n')}> — {dry.errors[0]}{dry.errors.length > 1 ? ` (+${dry.errors.length - 1} more)` : ''}</span>{/if}
         {:else}
           <span class="k">Run a dry run to see exactly what the station will change. Nothing is saved.</span>
         {/if}
@@ -233,19 +234,25 @@
     margin-bottom: 12px;
     flex-wrap: wrap;
   }
-  .map {
-    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  /* Mapping above preview: side by side, the selects got too narrow to read the CSV headers. */
+  div.cols.map {
+    /* beats the shared two-column .cols rule from Staff.svelte */
+    grid-template-columns: minmax(0, 1fr);
   }
   .mapgrid {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 18px;
+    align-items: end;
   }
   .mrow {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 10px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
     align-items: center;
+  }
+  .map td.mono {
+    white-space: nowrap;
   }
   .ml {
     font-size: 14px;
@@ -307,8 +314,13 @@
     font-weight: 700;
   }
   @media (orientation: portrait) {
-    .map {
-      grid-template-columns: 1fr;
+    .mapgrid {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 8px;
+    }
+    .mrow {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 10px;
     }
     .summary {
       grid-template-columns: 1fr 1fr;

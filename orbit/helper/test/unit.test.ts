@@ -220,8 +220,8 @@ describe('config', () => {
 
 describe('client helpers', () => {
   it('builds ws URLs', () => {
-    expect(wsUrl('https://hub.example.com', 'a b')).toBe('wss://hub.example.com/ws?token=a+b');
-    expect(wsUrl('http://10.0.0.2:8787/orbit', 't')).toBe('ws://10.0.0.2:8787/orbit/ws?token=t');
+    expect(wsUrl('https://hub.example.com?x=1')).toBe('wss://hub.example.com/ws');
+    expect(wsUrl('http://10.0.0.2:8787/orbit')).toBe('ws://10.0.0.2:8787/orbit/ws');
   });
   it('backs off exponentially with a cap', () => {
     const mid = () => 0.5;

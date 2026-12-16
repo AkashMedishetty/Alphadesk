@@ -61,6 +61,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, log?: Logger): 
           phoneNumberId: str(env.WHATSAPP_PHONE_NUMBER_ID)!,
           verifyToken: str(env.WHATSAPP_VERIFY_TOKEN) ?? '',
           appSecret: str(env.WHATSAPP_APP_SECRET),
+          allowUnsigned: env.WHATSAPP_ALLOW_UNSIGNED === '1',
         }
       : undefined;
 

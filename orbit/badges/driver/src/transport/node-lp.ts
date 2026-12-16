@@ -54,12 +54,16 @@ export async function listUsbLpPrinters(opts: { sysRoot?: string; devRoot?: stri
 }
 
 export class UsbLpTransport implements PrinterTransport {
-  private constructor(
-    private readonly fh: FileHandle,
-    readonly path: string,
-    private readonly name: string | null,
-    private readonly sysRoot: string,
-  ) {}
+  private readonly fh: FileHandle;
+  readonly path: string;
+  private readonly name: string | null;
+  private readonly sysRoot: string;
+  private constructor(fh: FileHandle, path: string, name: string | null, sysRoot: string) {
+    this.fh = fh;
+    this.path = path;
+    this.name = name;
+    this.sysRoot = sysRoot;
+  }
 
   /** Opens /dev/usb/lpN (or any writable path, e.g. a file for dry runs). */
   static async open(path: string, opts: { sysRoot?: string } = {}): Promise<UsbLpTransport> {

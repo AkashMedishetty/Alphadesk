@@ -25,15 +25,26 @@
   const per = $derived(badgesPerSheet(getBuiltinTemplate(template)!));
   const sheets = $derived(Math.ceil(selection.length / per));
 
+  function sheetsOf(list: Array<{ id: string; first: string; last: string }>, n: number) {
+    const out: Array<{ id: string; label: string; ids: string[] }> = [];
+    for (let i = 0; i < list.length; i += n) {
+      const chunk = list.slice(i, i + n);
+      out.push({ id: `sheet-${out.length + 1}`, ids: chunk.map((a) => a.id), label: `Sheet ${out.length + 1}: ${chunk.map((a) => `${a.first} ${a.last}`).join(', ')}` });
+    }
+    return out;
+  }
+
   function toggle(c: string) {
     cats = cats.includes(c) ? cats.filter((x) => x !== c) : [...cats, c];
   }
 
   function start() {
     if (!selection.length) return;
-    const items = selection.map((a) => ({ id: a.id, label: `${a.first} ${a.last}` }));
+    // One item per SHEET: the station lays `per` badges onto each sheet (A4 4-up → 4), so synthetic
+    // sheets are never wasted, and Pause stops between sheets (handy with the manual feed slot).
+    const items = sheetsOf(selection, per);
     runner = new BatchRunner(items, {
-      send: (it) => app.station.print({ attendeeId: it.id, template, profileId: app.settings.defaultProfileId ?? undefined }),
+      send: (it) => app.station.printBatch({ attendeeIds: it.ids ?? [it.id], template, profileId: app.settings.defaultProfileId ?? undefined }),
       isTransient: (e) => e instanceof StationError && (e.offline || e.status >= 500),
       retries: 3,
       concurrency: 2,
@@ -90,7 +101,7 @@
     {#if prog}
       <div class="meter big-meter"><i style="transform:scaleX({pct})"></i></div>
       <p class="pl">
-        <strong>{prog.sent}</strong> sent{#if prog.failed}, <span class="bad">{prog.failed} failed</span>{/if} of {prog.total}
+        <strong>{prog.sent}</strong> of {prog.total} sheet{prog.total === 1 ? "" : "s"} sent{#if prog.failed}, <span class="bad">{prog.failed} failed</span>{/if}
         {#if prog.status === 'running' && prog.current}<span class="k"> · {prog.current}</span>{/if}
         {#if prog.status === 'paused'}<span class="chip warn">Paused</span>{/if}
         {#if prog.status === 'done'}<span class="chip ok">Done</span>{/if}

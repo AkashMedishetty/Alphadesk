@@ -28,7 +28,7 @@ export interface ReconnectOptions {
   now?: () => number;
 }
 
-export const STATION_EVENT_NAMES = ['job', 'printer', 'stats', 'attendee', 'settings', 'checkin', 'registered'];
+export const STATION_EVENT_NAMES = ['hello', 'job', 'printer', 'stats', 'attendee', 'settings', 'import', 'notice', 'checkin', 'registered'];
 
 /** Backoff delay for attempt n (0-based): min * 2^n capped at max, with ±25 % jitter. */
 export function backoffDelay(attempt: number, minMs: number, maxMs: number, rnd: number): number {

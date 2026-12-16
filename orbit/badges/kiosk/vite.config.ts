@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const CORE = here('../core');
+const DRIVER = here('../driver');
 
 /**
  * Emits /sw.js from sw-template.js with the exact list of built files to precache: the app shell,
@@ -31,12 +32,17 @@ export default defineConfig({
   base: './',
   plugins: [svelte(), serviceWorker()],
   resolve: {
-    alias: [{ find: /^@orbit\/badge-core$/, replacement: `${CORE}/src/index.ts` }],
+    alias: [
+      { find: /^@orbit\/badge-core$/, replacement: `${CORE}/src/index.ts` },
+      // Open Pantum BP2300/BP2310 driver (usb-direct print path): isomorphic encoder + WebUSB transport.
+      { find: /^@orbit\/pantum-driver\/webusb$/, replacement: `${DRIVER}/src/transport/webusb.ts` },
+      { find: /^@orbit\/pantum-driver$/, replacement: `${DRIVER}/src/index.ts` },
+    ],
   },
   server: {
     port: 7310,
     strictPort: true,
-    fs: { allow: [here('.'), CORE] },
+    fs: { allow: [here('.'), CORE, DRIVER] },
     proxy: { '/api': { target: 'http://localhost:7300', changeOrigin: true } },
   },
   preview: { port: 7311, strictPort: true, proxy: { '/api': { target: 'http://localhost:7300', changeOrigin: true } } },

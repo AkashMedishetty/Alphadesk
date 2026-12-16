@@ -45,6 +45,8 @@ export interface StationOptions {
   statusPollMs?: number;
   mdns?: MdnsBrowseOptions;
   readSysDeviceIds?: () => string[];
+  /** usb-direct backend: sysfs / device roots (tests: temp dirs). */
+  usb?: { sysRoot?: string; devRoot?: string };
   virtualPrintMs?: number;
   /** Start background workers (queue, webhooks, sync, status poller, hub link). Default true. */
   background?: boolean;
@@ -107,6 +109,7 @@ export function createStation(o: StationOptions): Station {
     virtualPrintMs: o.virtualPrintMs,
     mdns: o.mdns,
     readSysDeviceIds: o.readSysDeviceIds,
+    usb: o.usb,
     onStatus: (p) => bus.emit('printer', p),
   });
   if (o.ensureVirtualPrinter !== false) printers.ensureVirtual();

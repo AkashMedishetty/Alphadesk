@@ -10,3 +10,13 @@ export { pairWithHub, HubLink } from './hub.ts';
 export type { MediaProfile, DriverOption } from './media.ts';
 export type { AttendeeRecord } from './attendees.ts';
 export type { JobRecord } from './queue.ts';
+export {
+  UsbDirectBackend,
+  discoverUsbDirect,
+  loadPantumDriver,
+  profileToPantumOptions,
+  usbDirectDriverOptions,
+  validateUsbDevicePath,
+  USB_DIRECT_AUTO,
+} from './printers/usb-direct.ts';
+export { BACKEND_KINDS, type BackendKind, type PrintBackend, PrintError, blockingProblem } from './printers/backend.ts';

@@ -10,6 +10,9 @@ import type { HubContext } from '../context.ts';
 import type { ManagedApi, ManagedEvent } from './llm.ts';
 import { errorMessage, sleep, truncate } from './util.ts';
 
+/** Managed (paid) sessions in these states are not resumed by a message. */
+const ENDED_STATES: AgentSession['state'][] = ['stopped', 'error', 'done'];
+
 export interface SessionManagerOptions {
   managed?: ManagedApi;
   agentId?: string;
@@ -103,6 +106,10 @@ export class SessionManager {
   async send(sessionId: ID, text: string): Promise<void> {
     const s = this.ctx.store.get('sessions', sessionId);
     if (!s) throw new Error('Session not found');
+    if (s.externalId && this.managedEnabled && ENDED_STATES.includes(s.state)) {
+      // Resuming a stopped/finished cloud session bills again: that needs a new, approved session.
+      throw new Error('This session has ended. Start a new session (it needs approval) to continue.');
+    }
     this.log(sessionId, 'user', text);
     if (s.externalId && this.managedEnabled) {
       const run = this.managedRuns.get(sessionId) ?? this.adopt(s);

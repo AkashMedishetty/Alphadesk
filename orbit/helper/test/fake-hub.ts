@@ -24,7 +24,7 @@ export class FakeHub {
     this.server = createServer((req, res) => void this.http(req, res));
     this.server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
       const url = new URL(req.url ?? '/', 'http://x');
-      if (url.pathname !== '/ws' || url.searchParams.get('token') !== this.token || this.rejectWs) {
+      if (url.pathname !== '/ws' || req.headers.authorization !== `Bearer ${this.token}` || this.rejectWs) {
         socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
         socket.destroy();
         return;

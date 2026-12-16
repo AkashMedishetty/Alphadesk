@@ -5,7 +5,7 @@
  * and no printer. `setOffline(true)` simulates the station dropping off the network.
  */
 import { importAttendeesCsv } from '../../../core/src/csv.ts';
-import type { CheckinResult, ColumnMapping, NewAttendee, Station } from '../lib/station.ts';
+import type { CheckinResult, ColumnMapping, DiscoveryResult, NewAttendee, PrintRequest, Station } from '../lib/station.ts';
 import { StationError } from '../lib/station.ts';
 import { DEFAULT_SETTINGS } from '../lib/normalize.ts';
 import type {
@@ -16,6 +16,7 @@ import type {
   MediaProfile,
   PrintJob,
   Printer,
+  PrinterBackend,
   SavedTemplate,
   StationEvent,
   StationSettings,
@@ -23,6 +24,7 @@ import type {
   Stats,
 } from '../lib/types.ts';
 import { BP2310_OPTIONS, makeAttendees, makePrinters, makeProfiles } from './data.ts';
+import { PANTUM_DIRECT_OPTIONS } from '../lib/pantum-map.ts';
 
 export interface MockOptions {
   attendees?: number;
@@ -75,7 +77,7 @@ export class MockStation implements Station {
     };
     this.prints = this.people.reduce((s, a) => s + a.printedCount, 0);
     for (let i = 0; i < 6; i++) {
-      const a = this.people[i * 17 + 5]!;
+      const a = this.people[(i * 17 + 5) % this.people.length]!;
       this.jobList.push({ id: String(this.nextJob++), attendeeId: a.id, attendeeName: `${a.first} ${a.last}`, template: 'a6-portrait', state: 'done', printer: 'p1', attempts: 1, createdAt: new Date(Date.now() - (6 - i) * 60000).toISOString() });
     }
     this.errors.push({ at: new Date(Date.now() - 22 * 60000).toISOString(), message: 'Paper jam in manual feed — cleared by staff', jobId: '1003' });
@@ -147,8 +149,24 @@ export class MockStation implements Station {
       return { token: 'mock-token-' + Math.random().toString(36).slice(2) };
     });
   }
+  /** Like the real station: a verified staff PIN grants staff rights (reprints) until endStaff(). */
+  private staff = false;
+  private requests = new Map<string, PrintJob>();
   verifyPin(pin: string) {
-    return this.net(() => pin === this.pin, 40);
+    return this.net(() => {
+      const ok = pin === this.pin;
+      if (ok) this.staff = true;
+      return ok;
+    }, 40);
+  }
+  endStaff() {
+    this.staff = false;
+  }
+  changePin(pin: string) {
+    return this.net(() => {
+      if (!/^\d{4,12}$/.test(pin)) throw new StationError('PIN must be 4-12 digits', 400, 'http');
+      this.pin = pin;
+    });
   }
   state(): Promise<StationState> {
     return this.net(() => ({ stationName: 'Mock station', version: 'mock', settings: this.cfg, stats: this.stats(), printer: this.printerList.find((p) => p.isDefault) ?? null, serverTime: new Date().toISOString() }));
@@ -215,18 +233,36 @@ export class MockStation implements Station {
       return { attendee: a, alreadyCheckedIn: already };
     });
   }
-  print(req: { attendeeId: string; template?: string; copies?: number }) {
+  print(req: PrintRequest) {
     return this.net(() => {
+      const dup = req.requestId ? this.requests.get(req.requestId) : undefined;
+      if (dup) return dup;
       const a = this.need(req.attendeeId);
+      if (a.printedCount > 0 && !this.staff) {
+        throw new StationError('This badge was already printed — ask staff for a reprint.', 409, 'http', { error: 'already printed', code: 'already-printed' });
+      }
       const pr = this.printerList.find((p) => p.isDefault) ?? this.printerList[0]!;
       const job: PrintJob = { id: String(this.nextJob++), attendeeId: a.id, attendeeName: `${a.first} ${a.last}`, template: req.template ?? this.cfg.defaultTemplate, state: 'queued', printer: pr.id, attempts: 1, createdAt: new Date().toISOString() };
       this.jobList.push(job);
       if (this.jobList.length > 300) this.jobList.splice(0, this.jobList.length - 300);
+      if (req.requestId) this.requests.set(req.requestId, job);
       this.runJob(job, a, pr);
       return job;
     }, 90);
   }
-  private runJob(job: PrintJob, a: Attendee, pr: Printer) {
+  printBatch(req: { attendeeIds: string[]; template?: string; profileId?: string }) {
+    return this.net(() => {
+      const list = req.attendeeIds.map((id) => this.need(id));
+      if (!list.length) throw new StationError('nothing to print', 400, 'http');
+      const pr = this.printerList.find((p) => p.isDefault) ?? this.printerList[0]!;
+      const job: PrintJob = { id: String(this.nextJob++), kind: 'batch', attendeeName: `Sheet · ${list.map((a) => a.first).join(', ')}`, template: req.template ?? this.cfg.defaultTemplate, state: 'queued', printer: pr.id, attempts: 1, createdAt: new Date().toISOString() };
+      this.jobList.push(job);
+      this.runJob(job, list, pr);
+      return [job];
+    }, 90);
+  }
+  private runJob(job: PrintJob, who: Attendee | Attendee[], pr: Printer) {
+    const people = Array.isArray(who) ? who : [who];
     const fail = this.failNext;
     this.failNext = null;
     // Jobs run one at a time on the printer like the real queue.
@@ -263,15 +299,17 @@ export class MockStation implements Station {
           }, 8000 * this.speed);
         }
         if (state === 'done') {
-          a.printedCount++;
-          a.lastPrintedAt = job.updatedAt;
-          if (!a.checkedInAt) a.checkedInAt = job.updatedAt;
-          this.prints++;
+          for (const a of people) {
+            a.printedCount++;
+            a.lastPrintedAt = job.updatedAt;
+            if (!a.checkedInAt && job.kind !== 'batch') a.checkedInAt = job.updatedAt;
+            this.prints++;
+            this.emit({ type: 'attendee', attendee: a });
+          }
           if (pr.tonerPercent != null) pr.tonerPercent = Math.max(0, pr.tonerPercent - (this.prints % 7 === 0 ? 1 : 0));
           pr.state = 'idle';
           pr.summary = pr.tonerPercent != null && pr.tonerPercent < 15 ? `Toner low (${pr.tonerPercent}%)` : 'Ready';
           this.emit({ type: 'printer', printer: pr });
-          this.emit({ type: 'attendee', attendee: a });
         }
         this.emit({ type: 'job', job });
         this.emit({ type: 'stats', stats: this.stats() });
@@ -285,7 +323,7 @@ export class MockStation implements Station {
     return this.net(() => {
       const j = this.jobList.find((x) => x.id === id);
       if (!j) throw new StationError('Job not found', 404, 'http');
-      const a = this.need(j.attendeeId!);
+      const a: Attendee = j.attendeeId ? this.need(j.attendeeId) : { id: '__sys', code: 'SYS', first: j.attendeeName ?? 'Job', last: '', printedCount: 0 };
       const pr = this.printerList.find((p) => p.id === j.printer) ?? this.printerList[0]!;
       j.state = 'queued';
       j.error = null;
@@ -320,17 +358,21 @@ export class MockStation implements Station {
   printers() {
     return this.net(() => this.printerList);
   }
-  discover(): Promise<DiscoveredPrinter[]> {
+  discover(): Promise<DiscoveryResult> {
     return this.net(
-      () => [
+      () => ({
+        recommendation: 'Use backend usb-direct with /dev/usb/lp0 (BP2310 series) — our own driver, no CUPS needed. Do not also print to it through the CUPS queue "Pantum_BP2310".',
+        found: [
+        { backend: 'usb-direct', name: 'Pantum BP2310 series', uri: '/dev/usb/lp0', makeAndModel: 'BP2310 series', deviceId: 'MFG:Pantum;CMD:GDI,PJL;MDL:BP2310 series;CLS:PRINTER;', source: 'usb-direct', supported: true },
         { backend: 'cups', name: 'Pantum_BP2310', queue: 'Pantum_BP2310', uri: 'usb://Pantum/BP2310%20Series?serial=CN8D12345', makeAndModel: 'Pantum BP2310 Series', deviceId: this.printerList[0]!.deviceId, source: 'cups', configured: true },
         { backend: 'cups', name: 'Pantum BP2310 Series (USB, no queue yet)', deviceUri: 'usb://Pantum/BP2310%20Series?serial=CN8D99999', makeAndModel: 'Pantum BP2310 Series', deviceId: 'MFG:Pantum;CMD:GDI,PJL;MDL:BP2310 Series;CLS:PRINTER;', source: 'usb' },
         { backend: 'ipp', name: 'HP LaserJet M110w (Wi-Fi)', uri: 'ipp://192.168.1.44:631/ipp/print', makeAndModel: 'HP LaserJet M110w', source: 'mdns' },
       ] satisfies DiscoveredPrinter[],
+      }),
       1200,
     );
   }
-  addPrinter(p: { backend: 'cups' | 'ipp' | 'virtual'; queue?: string; uri?: string; name?: string; isDefault?: boolean }) {
+  addPrinter(p: { backend: PrinterBackend; queue?: string; uri?: string; name?: string; isDefault?: boolean }) {
     return this.net(() => {
       const existing = this.printerList.find((x) => (p.queue && x.queue === p.queue) || (p.uri && x.uri === p.uri));
       if (existing) return existing;
@@ -364,7 +406,7 @@ export class MockStation implements Station {
     return this.net(() => {
       const pr = this.printerList.find((x) => x.id === id);
       if (!pr) throw new StationError('Printer not found', 404, 'http');
-      return pr.backend === 'cups' ? BP2310_OPTIONS : [];
+      return pr.backend === 'cups' ? BP2310_OPTIONS : pr.backend === 'usb-direct' ? PANTUM_DIRECT_OPTIONS : [];
     }, 250);
   }
   private sysJob(id: string, name: string) {
@@ -375,7 +417,7 @@ export class MockStation implements Station {
     this.runJob(job, fake, pr);
     return job;
   }
-  testPrint(id: string) {
+  testPrint(id: string, _profileId?: string) {
     return this.net(() => this.sysJob(id, 'Test page'));
   }
   calibrationPage(id: string, _profileId: string) {

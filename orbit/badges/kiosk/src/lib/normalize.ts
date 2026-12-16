@@ -14,6 +14,7 @@ import type {
   Stats,
   JobState,
   DiscoveredPrinter,
+  ImportResult,
 } from './types.ts';
 
 type Obj = Record<string, unknown>;
@@ -111,11 +112,15 @@ export function normalizeJob(v: unknown): PrintJob | null {
   return {
     id,
     attendeeId: str(pick(inner, 'attendeeId')),
-    attendeeName: str(pick(inner, 'attendeeName')),
+    attendeeName:
+      str(pick(inner, 'attendeeName')) ??
+      (isObj(inner.attendee) ? `${str(inner.attendee.first) ?? ''} ${str(inner.attendee.last) ?? ''}`.trim() || undefined : undefined),
     template: str(pick(inner, 'template')),
     state: (JOB_STATES as string[]).includes(state) ? (state as JobState) : 'queued',
-    printer: str(pick(inner, 'printer')),
+    printer: str(pick(inner, 'printer')) ?? str(pick(inner, 'printerId')),
     error: str(pick(inner, 'error')) ?? null,
+    message: str(pick(inner, 'message')) ?? null,
+    kind: str(pick(inner, 'kind')),
     attempts: num(pick(inner, 'attempts')),
     createdAt: str(pick(inner, 'createdAt')),
     updatedAt: str(pick(inner, 'updatedAt')),
@@ -132,7 +137,10 @@ export function normalizePrinter(v: unknown): Printer | null {
   const id = str(pick(st, 'id')) ?? str(pick(st, 'queue')) ?? str(pick(st, 'uri'));
   if (!id) return null;
   const rawState = (str(pick(st, 'state')) ?? str(pick(st, 'lastState')) ?? 'unknown').toLowerCase();
-  const state: Printer['state'] = rawState.includes('idle')
+  const offline = bool(pick(st, 'offline'));
+  const state: Printer['state'] = offline
+    ? 'offline'
+    : rawState.includes('idle')
     ? 'idle'
     : rawState.includes('process') || rawState.includes('print')
       ? 'processing'
@@ -161,10 +169,10 @@ export function normalizePrinter(v: unknown): Printer | null {
   return {
     id,
     name: str(pick(st, 'name')) ?? str(pick(st, 'queue')) ?? id,
-    backend: ['cups', 'ipp', 'virtual'].includes(backend) ? backend : 'ipp',
+    backend: ['cups', 'ipp', 'usb-direct', 'virtual'].includes(backend) ? backend : 'ipp',
     queue: str(pick(st, 'queue')),
     uri: str(pick(st, 'uri')),
-    deviceId: str(pick(st, 'deviceId')),
+    deviceId: str(pick(st, 'deviceId')) ?? (isObj(st.device) ? str(st.device.raw) : undefined),
     isDefault: bool(pick(st, 'isDefault')),
     state,
     summary: str(pick(st, 'summary')),
@@ -177,8 +185,17 @@ export function normalizePrinter(v: unknown): Printer | null {
     makeAndModel: str(pick(st, 'makeAndModel')),
     formats: arr(pick(st, 'formats'))?.map(String),
     resolutions: arr(pick(st, 'resolutions'))?.map((x) => num(x)).filter(Boolean),
-    marginsMm: optNum(pick(st, 'marginsMm')) ?? undefined,
+    marginsMm: marginOf(pick(st, 'marginsMm')),
   };
+}
+
+/** A single printable-margin figure: a number, or the largest side of `{top,right,bottom,left}`. */
+function marginOf(v: unknown): number | undefined {
+  if (isObj(v)) {
+    const sides = ['top', 'right', 'bottom', 'left'].map((k) => optNum(v[k])).filter((x): x is number => x !== null);
+    return sides.length ? Math.max(...sides) : undefined;
+  }
+  return optNum(v) ?? undefined;
 }
 
 export function normalizeDiscovered(v: unknown): DiscoveredPrinter | null {
@@ -197,6 +214,81 @@ export function normalizeDiscovered(v: unknown): DiscoveredPrinter | null {
     makeAndModel: str(pick(v, 'makeAndModel')),
     source,
     configured: bool(pick(v, 'configured')),
+  };
+}
+
+/**
+ * The station's discovery answer `{cups:{queues,usbDevices}, usbDirect[], mdns[], configured[], recommendation}`
+ * (or a flat list from older builds) → one list for the setup screen.
+ */
+export function normalizeDiscovery(v: unknown): { found: DiscoveredPrinter[]; recommendation?: string } {
+  if (!isObj(v) || !('cups' in v || 'usbDirect' in v || 'mdns' in v)) {
+    return { found: listOf(v, 'printers', 'found').map(normalizeDiscovered).filter((p): p is DiscoveredPrinter => !!p) };
+  }
+  const configured = listOf(v.configured).filter(isObj);
+  const isConfigured = (backend: string, key: string | undefined) =>
+    !!key && configured.some((c) => c.backend === backend && (c.queue === key || c.uri === key));
+  const found: DiscoveredPrinter[] = [];
+  for (const d of listOf(v.usbDirect).filter(isObj)) {
+    const path = str(d.path);
+    if (!path) continue;
+    found.push({
+      backend: 'usb-direct',
+      source: 'usb-direct',
+      name: [str(d.manufacturer), str(d.model)].filter(Boolean).join(' ') || `USB printer ${path}`,
+      uri: path,
+      deviceId: str(d.deviceId),
+      makeAndModel: str(d.model),
+      supported: bool(d.supported),
+      configured: isConfigured('usb-direct', path),
+    });
+  }
+  const cups = isObj(v.cups) ? v.cups : {};
+  for (const q of listOf(cups.queues).filter(isObj)) {
+    const queue = str(q.queue);
+    if (!queue) continue;
+    found.push({ backend: 'cups', source: 'cups', name: queue.replace(/_/g, ' '), queue, deviceUri: str(q.uri), configured: isConfigured('cups', queue) });
+  }
+  for (const u of listOf(cups.usbDevices).filter(isObj)) {
+    if (u.hasQueue === true) continue;
+    const id = isObj(u.id) ? u.id : undefined;
+    found.push({
+      backend: 'cups',
+      source: 'usb',
+      name: str(u.makeAndModel) ?? str(u.info) ?? str(u.uri) ?? 'USB printer',
+      deviceUri: str(u.uri),
+      deviceId: str(u.deviceId) ?? (id ? str(id.raw) : undefined),
+      makeAndModel: str(u.makeAndModel),
+      setupCommand: str(u.setupCommand),
+      queue: str(u.suggestedQueue),
+    });
+  }
+  for (const m of listOf(v.mdns).filter(isObj)) {
+    const uri = str(m.uri);
+    if (!uri) continue;
+    const txt = isObj(m.txt) ? m.txt : {};
+    found.push({ backend: 'ipp', source: 'mdns', name: str(m.name) ?? uri, uri, makeAndModel: str(txt.ty), configured: isConfigured('ipp', uri) });
+  }
+  return { found, recommendation: str(v.recommendation) };
+}
+
+/** CSV import / dry-run answer (station: `{new, existing, preview…}` or `{inserted, updated, unchanged…}`). */
+export function normalizeImport(v: unknown): ImportResult {
+  const r = isObj(v) ? v : {};
+  const skipped = r.skipped;
+  const dups = r.duplicates;
+  const preview = Array.isArray(r.preview) ? r.preview.filter(isObj).map((p) => ({
+    code: str(p.code), first: str(p.first), last: str(p.last), company: str(p.company), category: str(p.category), exists: p.exists === true,
+  })) : undefined;
+  return {
+    created: num(r.new ?? r.created ?? r.inserted),
+    updated: num(r.existing ?? r.updated),
+    unchanged: r.unchanged !== undefined ? num(r.unchanged) : undefined,
+    skipped: Array.isArray(skipped) ? skipped.length : num(skipped),
+    duplicates: Array.isArray(dups) ? dups.length : dups !== undefined ? num(dups) : undefined,
+    errors: Array.isArray(r.errors) ? r.errors.map((e) => (isObj(e) ? str(e.error) ?? str(e.reason) ?? JSON.stringify(e) : String(e))) : Array.isArray(skipped) ? skipped.filter(isObj).map((s) => str(s.reason) ?? '').filter(Boolean) : undefined,
+    warnings: Array.isArray(r.warnings) ? r.warnings.map(String) : undefined,
+    preview,
   };
 }
 
@@ -279,7 +371,8 @@ export function normalizeSettings(v: unknown): StationSettings {
   s.idleTimeoutS = Math.max(10, num(s.idleTimeoutS, 30));
   s.staffLockS = Math.max(30, num(s.staffLockS, 120));
   s.reprintPolicy = (['pin', 'allow', 'deny'] as const).includes(s.reprintPolicy) ? s.reprintPolicy : 'pin';
-  s.printPath = s.printPath === 'dialog' ? 'dialog' : 'station';
+  s.printPath = s.printPath === 'dialog' || s.printPath === 'usb-direct' ? s.printPath : 'station';
+  if (o.kioskWalkup !== undefined && o.walkupEnabled === undefined) s.walkupEnabled = bool(o.kioskWalkup, true);
   s.walkupEnabled = bool(s.walkupEnabled, true);
   s.dialogFallback = bool(s.dialogFallback, false);
   s.categories = Array.isArray(s.categories) && s.categories.length ? s.categories.map(String) : DEFAULT_CATEGORIES;
@@ -308,12 +401,15 @@ export function normalizeStats(v: unknown): Stats {
     for (const x of bc) if (isObj(x) && str(x.category)) byCategory[str(x.category)!] = { total: num(x.total), checkedIn: num(pick(x, 'checkedIn')) };
   }
   const errs = pick(v, 'recentErrors') ?? pick(v, 'lastErrors');
+  const q = pick(v, 'queue');
   return {
-    total: num(pick(v, 'total')),
+    total: num(pick(v, 'total') ?? pick(v, 'attendees')),
     checkedIn: num(pick(v, 'checkedIn')),
     printed: num(pick(v, 'printed')),
-    prints: num(pick(v, 'prints') ?? pick(v, 'printJobs')),
-    queue: num(pick(v, 'queue') ?? pick(v, 'queued')),
+    prints: num(pick(v, 'prints') ?? pick(v, 'printJobs') ?? (isObj(q) ? q.done : undefined)),
+    queue: isObj(q) ? num(q.active ?? q.queued) : num(q ?? pick(v, 'queued')),
+    failed: isObj(q) ? num(q.failed) : undefined,
+    walkups: optNum(pick(v, 'walkups')) ?? undefined,
     byCategory,
     recentErrors: Array.isArray(errs)
       ? errs.filter(isObj).map((e) => ({ at: str(e.at) ?? str(pick(e, 'createdAt')) ?? '', message: str(e.message) ?? str(e.error) ?? 'Error', jobId: str(pick(e, 'jobId')) }))
@@ -323,13 +419,28 @@ export function normalizeStats(v: unknown): Stats {
 
 export function normalizeState(v: unknown): StationState {
   const o = isObj(v) ? v : {};
-  const settings = normalizeSettings({ ...(isObj(o.settings) ? o.settings : {}), ...(isObj(o.event) ? { eventName: o.event.name, eventDate: o.event.date, venue: o.event.venue } : {}) });
+  const station = isObj(o.station) ? o.station : {};
+  const config = isObj(o.config) ? o.config : {};
+  const ev = isObj(o.event) ? { eventName: o.event.name, eventDate: o.event.date, venue: o.event.venue } : {};
+  const settings = normalizeSettings({
+    ...(isObj(o.settings) ? o.settings : {}),
+    ...Object.fromEntries(Object.entries(config).filter(([, x]) => x !== undefined && x !== null)),
+    ...(config.kioskWalkup !== undefined ? { walkupEnabled: config.kioskWalkup } : {}),
+    ...Object.fromEntries(Object.entries(ev).filter(([, x]) => x !== undefined && x !== null)),
+  });
+  const printers = listOf(o.printers).map(normalizePrinter).filter((p): p is Printer => !!p);
+  const defId = str(o.defaultPrinterId);
+  const printer = normalizePrinter(o.printer) ?? printers.find((p) => p.id === defId) ?? printers.find((p) => p.isDefault) ?? printers[0] ?? null;
+  const templates = listOf(o.templates).filter(isObj).map((t) => ({ id: str(t.id) ?? '', name: str(t.name) ?? str(t.id) ?? '', builtin: bool(t.builtin, true) })).filter((t) => t.id);
   return {
-    stationName: str(pick(o, 'stationName')) ?? str(o.name),
-    version: str(o.version),
+    stationName: str(pick(o, 'stationName')) ?? str(station.name) ?? str(o.name),
+    version: str(o.version) ?? str(station.version),
     settings,
     stats: normalizeStats(o.stats),
-    printer: normalizePrinter(o.printer),
-    serverTime: str(pick(o, 'serverTime')),
+    printer,
+    printers,
+    categories: Array.isArray(o.categories) ? o.categories.map(String) : undefined,
+    templates: templates.length ? templates : undefined,
+    serverTime: str(pick(o, 'serverTime')) ?? str(station.serverTime),
   };
 }

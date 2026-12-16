@@ -6,6 +6,7 @@ import { VERSION } from './config.ts';
 import { HANDLED, HttpError, Reply, type RequestCtx, requireString, type Router } from './http.ts';
 import { cupsOptions, NAMED_PAGE_SIZES, SYNTHETIC_PAPER_GUIDANCE, validateDriverOptions } from './media.ts';
 import { CupsBackend, cupsSetup } from './printers/cups.ts';
+import { customLimitsMm, loadPantumDriver, usbDirectPageSizes } from './printers/usb-direct.ts';
 import type { PrinterRecord } from './printers/registry.ts';
 import { decodeLogo, renderJob } from './render.ts';
 import type { Station } from './station.ts';
@@ -367,22 +368,33 @@ export function registerRoutes(r: Router<AuthInfo>, st: Station): void {
   r.get('/api/printers/:id/options', staff, async (ctx) => {
     const p = printers.require(ctx.params.id!);
     let options = p.driverOptions;
+    let usb: { pageSizes: string[]; customLimitsMm: ReturnType<typeof customLimitsMm> } | null = null;
     if (p.backend === 'cups') {
       const b = printers.backendFor(p) as CupsBackend;
       options = await b.driverOptions(true);
+    } else if (p.backend === 'usb-direct') {
+      const drv = await loadPantumDriver().catch((e: Error) => {
+        throw new HttpError(503, e.message);
+      });
+      usb = { pageSizes: usbDirectPageSizes(drv), customLimitsMm: customLimitsMm(drv) };
     }
     return {
       printerId: p.id,
       backend: p.backend,
       options,
-      pageSizes: Object.keys(NAMED_PAGE_SIZES),
+      // station page-size names (B5 = ISO B5 → the driver's ISOB5); usb-direct also lists the driver's own sizes
+      pageSizes: usb ? [...new Set([...Object.keys(NAMED_PAGE_SIZES), 'Custom'])] : Object.keys(NAMED_PAGE_SIZES),
+      driverPageSizes: usb?.pageSizes,
+      customLimitsMm: usb?.customLimitsMm,
       device: p.device,
       note:
         p.backend === 'cups'
           ? 'Options come live from the printer driver (lpoptions -l).'
-          : p.backend === 'ipp'
-            ? 'Driverless IPP: paper type/tray are sent as media-col; there are no driver options.'
-            : 'Virtual printer: settings only affect the saved PNGs.',
+          : p.backend === 'usb-direct'
+            ? 'Orbit USB driver for the Pantum BP2300/BP2310 series: 600 dpi, paper type sets the fuser mode, density 0/2/4. The printer takes a sheet from the manual slot when one is inserted.'
+            : p.backend === 'ipp'
+              ? 'Driverless IPP: paper type/tray are sent as media-col; there are no driver options.'
+              : 'Virtual printer: settings only affect the saved PNGs.',
       syntheticPaperGuidance: SYNTHETIC_PAPER_GUIDANCE,
     };
   });
@@ -418,13 +430,13 @@ export function registerRoutes(r: Router<AuthInfo>, st: Station): void {
     const driver = p?.driverOptions ?? [];
     return {
       ...profile,
-      driverErrors: p?.backend === 'cups' ? validateDriverOptions(profile, driver) : [],
+      driverErrors: p?.backend === 'cups' || p?.backend === 'usb-direct' ? validateDriverOptions(profile, driver) : [],
       cupsOptions: p?.backend === 'cups' ? cupsOptions(profile, driver) : undefined,
     };
   };
   const assertDriverOk = (profile: ReturnType<typeof profiles.require>) => {
     const p = profile.printerId ? printers.get(profile.printerId) : undefined;
-    if (p?.backend === 'cups') {
+    if (p?.backend === 'cups' || p?.backend === 'usb-direct') {
       const errors = validateDriverOptions(profile, p.driverOptions);
       if (errors.length) throw new HttpError(400, 'driver settings do not match the printer', { errors });
     }

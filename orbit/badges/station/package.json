@@ -1,7 +1,7 @@
 {
   "name": "@orbit/badge-station",
   "version": "1.0.0",
-  "description": "Orbit Badge Station: attendee DB, check-in, print queue (CUPS / driverless IPP / virtual), REST API, webhooks, hub link. Serves the kiosk PWA.",
+  "description": "Orbit Badge Station: attendee DB, check-in, print queue (usb-direct Pantum driver / CUPS / driverless IPP / virtual), REST API, webhooks, hub link. Serves the kiosk PWA.",
   "type": "module",
   "private": true,
   "license": "MIT",
@@ -13,7 +13,7 @@
   },
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning src/cli.ts start",
-    "dev": "tsx watch --disable-warning=ExperimentalWarning src/cli.ts start",
+    "dev": "tsx watch src/cli.ts start",
     "station": "node --disable-warning=ExperimentalWarning src/cli.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
@@ -22,7 +22,8 @@
     "node": ">=22.18"
   },
   "dependencies": {
-    "@orbit/badge-core": "file:../core"
+    "@orbit/badge-core": "file:../core",
+    "@orbit/pantum-driver": "file:../driver"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

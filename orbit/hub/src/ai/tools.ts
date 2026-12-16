@@ -9,6 +9,7 @@
 import { z } from 'zod';
 import type { AgencyEvent, Approval, ID, InboxMessage, Vendor } from '../../../shared/protocol.ts';
 import type { HubContext } from '../context.ts';
+import { checkDeviceArgs, describeDeviceAction } from '../util/device-actions.ts';
 import { zonedParts, zonedTime } from '../util/time.ts';
 import { formatWhen } from './timeparse.ts';
 import { EMAIL_RE, PHONE_RE, findEvent, findVendor, matchScore, normalizePhone, toStrictJsonSchema, truncate } from './util.ts';
@@ -270,7 +271,7 @@ export const TOOLS: ToolDef[] = [
       return {
         result: o,
         label: "Checked today's overview",
-        detail: `${o.events.length} events, ${o.reminders.length} reminders, ${o.approvals.length} approvals`,
+        detail: [plural(o.events.length, 'event'), plural(o.reminders.length, 'reminder'), plural(o.approvals.length, 'approval')].join(', '),
       };
     },
   }),
@@ -455,7 +456,8 @@ export const TOOLS: ToolDef[] = [
       notes: z.string().max(2000).optional(),
       rating: z.number().min(1).max(5).optional(),
     }),
-    run: (input, { ctx }) => {
+    run: (input, env) => {
+      const { ctx } = env;
       if (input.phone && !PHONE_RE.test(input.phone)) throw new ToolError(`"${input.phone}" is not a valid phone number (use E.164, e.g. +919876543210).`);
       if (input.email && !EMAIL_RE.test(input.email)) throw new ToolError(`"${input.email}" is not a valid email.`);
       const fields = stripUndefined({
@@ -468,9 +470,31 @@ export const TOOLS: ToolDef[] = [
       });
       const now = ctx.now().toISOString();
       if (input.id) {
-        if (!ctx.store.get('vendors', input.id)) throw new ToolError(`No vendor with id "${input.id}".`);
-        const v = ctx.store.patch('vendors', input.id, { ...fields, updatedAt: now })!;
-        return { result: { vendor: compactVendor(v) }, label: `Updated vendor ${v.name}` };
+        const prev = ctx.store.get('vendors', input.id);
+        if (!prev) throw new ToolError(`No vendor with id "${input.id}".`);
+        // Contact changes redirect every later approved send — a human confirms the diff.
+        const { phone, email, ...rest } = fields as typeof fields & { phone?: string; email?: string };
+        const contact = stripUndefined({ phone: phone !== prev.phone ? phone : undefined, email: email !== prev.email ? email : undefined });
+        const v = Object.keys(rest).length ? ctx.store.patch('vendors', input.id, { ...rest, updatedAt: now })! : prev;
+        if (Object.keys(contact).length === 0) return { result: { vendor: compactVendor(v) }, label: `Updated vendor ${v.name}` };
+        const diff = [
+          contact.phone ? `Phone: ${prev.phone ?? '(none)'} → ${contact.phone}` : '',
+          contact.email ? `Email: ${prev.email ?? '(none)'} → ${contact.email}` : '',
+        ].filter(Boolean);
+        const approval = ctx.approvals.request({
+          kind: 'other',
+          title: `Change contact: ${truncate(v.name, 60)}`,
+          summary: `Change ${v.name}'s contact details. Later messages to this vendor go to the new ${contact.phone ? 'number' : 'address'}.\n\n${diff.join('\n')}`,
+          payload: { op: 'update_vendor_contact', vendorId: v.id, ...contact },
+          commandId: env.commandId,
+          requestedBy: 'agent',
+        });
+        return {
+          result: { vendor: compactVendor(v), contactChange: { approvalId: approval.id, status: 'awaiting_approval', note: PENDING_NOTE } },
+          label: `Contact change for ${v.name} — needs approval`,
+          detail: diff.join(' · '),
+          approvalId: approval.id,
+        };
       }
       if (!input.name || !input.category) throw new ToolError('To create a vendor pass name and category.');
       const v = ctx.store.put('vendors', { ...fields, name: input.name, category: input.category.toLowerCase(), updatedAt: now });
@@ -692,7 +716,7 @@ export const TOOLS: ToolDef[] = [
   defineTool({
     name: 'request_device_action',
     description:
-      "Act on a desktop helper. 'run' (shell command) creates an approval and only runs after the user approves. 'notify' (title+text), 'open_url' (url) and 'clipboard.set' (text) run immediately.",
+      "Act on a desktop helper. 'notify' (title+text) runs immediately. 'run' (shell command), 'open_url' (url) and 'clipboard.set' (text) create an approval and only happen after the user approves.",
     schema: z.object({
       deviceId: id,
       action: z.enum(['run', 'notify', 'open_url', 'clipboard.set']),
@@ -705,39 +729,42 @@ export const TOOLS: ToolDef[] = [
       const { ctx } = env;
       const device = ctx.store.get('devices', input.deviceId);
       if (!device) throw new ToolError(`No device with id "${input.deviceId}". Use list_devices.`);
-      if (input.action === 'run') {
-        if (!input.command?.trim()) throw new ToolError("'run' needs a command.");
-        const approval = ctx.approvals.request({
-          kind: 'run_on_device',
-          title: `Run on ${device.name}`,
-          summary: `Run this command on ${device.name} (${device.platform}):\n\n$ ${input.command}`,
-          payload: { deviceId: device.id, args: { command: input.command } },
-          editableText: input.command,
-          commandId: env.commandId,
-          requestedBy: 'agent',
-        });
-        return {
-          result: { approvalId: approval.id, status: 'awaiting_approval', note: PENDING_NOTE },
-          label: `Prepared command for ${device.name} — needs approval`,
-          detail: truncate(input.command, 160),
-          approvalId: approval.id,
-        };
-      }
-      let args: Record<string, unknown>;
       if (input.action === 'notify') {
         if (!input.text && !input.title) throw new ToolError("'notify' needs a title or text.");
-        args = { title: input.title ?? 'Orbit', body: input.text ?? '' };
+        if (!ctx.helpers.onlineHelpers().includes(device.id)) throw new ToolError(`${device.name} is offline.`);
+        const res = await ctx.helpers.request(device.id, 'notify', { title: input.title ?? 'Orbit', body: input.text ?? '' }, 15_000);
+        return { result: { ok: true, response: res ?? null }, label: `Sent notification to ${device.name}` };
+      }
+      // Everything else acts on the computer (and inbound messages may have suggested it): approval.
+      let raw: Record<string, unknown>;
+      if (input.action === 'run') {
+        if (!input.command?.trim()) throw new ToolError("'run' needs a command.");
+        raw = { command: input.command };
       } else if (input.action === 'open_url') {
         if (!input.url || !/^https?:\/\//i.test(input.url)) throw new ToolError("'open_url' needs an http(s) url.");
-        args = { url: input.url };
+        raw = { url: input.url };
       } else {
         if (input.text === undefined) throw new ToolError("'clipboard.set' needs text.");
-        args = { text: input.text };
+        raw = { text: input.text };
       }
-      if (!ctx.helpers.onlineHelpers().includes(device.id)) throw new ToolError(`${device.name} is offline.`);
-      const res = await ctx.helpers.request(device.id, input.action, args, 15_000);
-      const verb = input.action === 'notify' ? 'Sent notification to' : input.action === 'open_url' ? 'Opened link on' : 'Copied to clipboard on';
-      return { result: { ok: true, response: res ?? null }, label: `${verb} ${device.name}` };
+      const checked = checkDeviceArgs(input.action, raw);
+      if (!checked.ok) throw new ToolError(checked.error);
+      const d = describeDeviceAction(input.action, checked.args, device);
+      const approval = ctx.approvals.request({
+        kind: 'run_on_device',
+        title: d.title,
+        summary: d.summary,
+        payload: { deviceId: device.id, action: input.action, args: checked.args },
+        editableText: d.editableText,
+        commandId: env.commandId,
+        requestedBy: 'agent',
+      });
+      return {
+        result: { approvalId: approval.id, status: 'awaiting_approval', note: PENDING_NOTE },
+        label: `Prepared ${input.action === 'run' ? 'command' : input.action === 'open_url' ? 'link' : 'clipboard text'} for ${device.name} — needs approval`,
+        detail: truncate(d.editableText ?? d.summary, 160),
+        approvalId: approval.id,
+      };
     },
   }),
   defineTool({
@@ -814,4 +841,8 @@ export async function executeTool(name: string, rawInput: unknown, env: ToolEnv)
     const msg = err instanceof Error ? err.message : String(err);
     return { ok: false, content: msg, label: `${name.replace(/_/g, ' ')} failed`, detail: msg };
   }
+}
+
+function plural(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? '' : 's'}`;
 }

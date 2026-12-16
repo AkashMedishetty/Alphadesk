@@ -99,10 +99,9 @@ export class QmEncoder {
   private sc = 0;
   private ct = 11;
   private buffer = -1;
-  constructor(
-    private readonly out: ByteSink,
-    contexts = 4096,
-  ) {
+  private readonly out: ByteSink;
+  constructor(out: ByteSink, contexts = 4096) {
+    this.out = out;
     this.st = new Uint8Array(contexts);
   }
 
@@ -206,12 +205,11 @@ export class QmDecoder {
   private startup = true;
   /** Byte index just after the consumed PSCD (points at the terminating marker once reached). */
   pos: number;
-  constructor(
-    private readonly data: Uint8Array,
-    start: number,
-    private readonly end: number,
-    contexts = 4096,
-  ) {
+  private readonly data: Uint8Array;
+  private readonly end: number;
+  constructor(data: Uint8Array, start: number, end: number, contexts = 4096) {
+    this.data = data;
+    this.end = end;
     this.st = new Uint8Array(contexts);
     this.pos = start;
   }

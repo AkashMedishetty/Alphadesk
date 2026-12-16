@@ -39,7 +39,8 @@ export const DEFAULTS: Omit<HelperConfig, 'hubUrl' | 'token' | 'deviceId' | 'dev
   allowRun: false,
   runShell: false,
   allowedCommands: [],
-  syncClipboard: true,
+  // Opt-in: the clipboard often holds passwords and OTPs.
+  syncClipboard: false,
   reportFrontApp: false,
   statusIntervalS: 30,
 };

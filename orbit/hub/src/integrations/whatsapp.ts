@@ -355,9 +355,16 @@ export function createWhatsApp(
             ctx.log.warn('whatsapp: rejected webhook with a bad or missing signature');
             return reply.code(401).send({ error: 'invalid signature' });
           }
+        } else if (!cfg.allowUnsigned) {
+          // Unsigned webhooks would let anyone forge vendor messages (and feed text to the AI).
+          if (!warnedNoSecret) {
+            warnedNoSecret = true;
+            ctx.log.warn('whatsapp: WHATSAPP_APP_SECRET is not set — refusing webhook POSTs (set it, or WHATSAPP_ALLOW_UNSIGNED=1 for local testing)');
+          }
+          return reply.code(503).send({ error: 'webhook signature verification is not configured' });
         } else if (!warnedNoSecret) {
           warnedNoSecret = true;
-          ctx.log.warn('whatsapp: WHATSAPP_APP_SECRET is not set — webhook signatures are NOT verified');
+          ctx.log.warn('whatsapp: WHATSAPP_ALLOW_UNSIGNED=1 — webhook signatures are NOT verified');
         }
         let payload: unknown;
         try {

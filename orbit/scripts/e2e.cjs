@@ -195,7 +195,7 @@ async function runCommand(page, text) {
     await page.evaluate(() => (location.hash = '#/events'));
     await page.click('.chip:has-text("Live")').catch(() => {});
     await page.click('a.ev.live', { timeout: 5000 });
-    await page.click('text=Day-of mode');
+    await page.locator('text=Day-of mode >> visible=true').first().click(); // list screens stay mounted (hidden)
     await page.waitForFunction(() => location.hash.endsWith('/live'), null, { timeout: 3000 });
     await page.waitForFunction(() => /Now|Next/i.test(document.body.textContent), null, { timeout: 3000 });
     return 'day-of screen open';

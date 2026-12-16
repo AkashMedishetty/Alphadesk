@@ -33,12 +33,15 @@ export interface PrintJob {
   state: JobState;
   printer?: string;
   error?: string | null;
+  /** Live status line from the station ("Out of paper — load paper to continue"). */
+  message?: string | null;
+  kind?: string;
   attempts?: number;
   createdAt?: string;
   updatedAt?: string;
 }
 
-export type PrinterBackend = 'cups' | 'ipp' | 'virtual';
+export type PrinterBackend = 'cups' | 'ipp' | 'usb-direct' | 'virtual';
 
 export interface DriverOption {
   key: string;
@@ -77,8 +80,12 @@ export interface DiscoveredPrinter {
   deviceUri?: string;
   deviceId?: string;
   makeAndModel?: string;
-  source: 'cups' | 'usb' | 'mdns' | 'manual';
+  source: 'cups' | 'usb' | 'usb-direct' | 'mdns' | 'manual';
   configured?: boolean;
+  /** USB printer without a CUPS queue: the exact `lpadmin` command the station suggests. */
+  setupCommand?: string;
+  /** usb-direct: the printer is a supported Pantum BP2300/BP2310-series model. */
+  supported?: boolean;
 }
 
 export interface MediaProfile {
@@ -106,7 +113,8 @@ export interface MediaProfile {
 }
 
 export type ReprintPolicy = 'pin' | 'allow' | 'deny';
-export type PrintPath = 'station' | 'dialog';
+/** station = silent via the station · usb-direct = this tablet drives the USB printer itself (WebUSB) · dialog = Android print dialog. */
+export type PrintPath = 'station' | 'usb-direct' | 'dialog';
 
 export interface StationSettings {
   eventName: string;
@@ -126,6 +134,16 @@ export interface StationSettings {
   /** When the station is unreachable, fall back to the Android print dialog instead of queueing. */
   dialogFallback: boolean;
   backText?: string;
+  /** Station-side settings shown in staff Settings (optional: older stations / mock). */
+  stationName?: string;
+  autoPrintOnCheckin?: boolean;
+  walkupPrefix?: string;
+  hasLogo?: boolean;
+  webhookUrl?: string;
+  sourceUrl?: string;
+  pullIntervalS?: number;
+  printRequestsPull?: boolean;
+  corsOrigins?: string[];
   [k: string]: unknown;
 }
 
@@ -135,6 +153,8 @@ export interface Stats {
   printed: number;
   prints: number;
   queue: number;
+  failed?: number;
+  walkups?: number;
   byCategory: Record<string, { total: number; checkedIn: number }>;
   recentErrors: Array<{ at: string; message: string; jobId?: string }>;
 }
@@ -145,6 +165,10 @@ export interface StationState {
   settings: StationSettings;
   stats: Stats;
   printer: Printer | null;
+  printers?: Printer[];
+  /** Attendee categories present in the station's data. */
+  categories?: string[];
+  templates?: Array<{ id: string; name: string; builtin?: boolean }>;
   serverTime?: string;
 }
 
@@ -175,11 +199,21 @@ export type StationEvent =
   | { type: 'printer'; printer: Printer }
   | { type: 'stats'; stats: Stats }
   | { type: 'attendee'; attendee: Attendee }
-  | { type: 'settings'; settings: StationSettings };
+  | { type: 'settings'; settings: StationSettings }
+  /** Something changed on the station that the kiosk should re-fetch. */
+  | { type: 'refresh'; what: 'state' | 'attendees' }
+  | { type: 'notice'; message: string; level: 'info' | 'warn' | 'error' };
 
 export interface ImportResult {
+  /** New attendees (dry run: would be created). */
   created: number;
+  /** Existing codes updated (dry run: already present). */
   updated: number;
   skipped: number;
+  unchanged?: number;
+  duplicates?: number;
   errors?: string[];
+  warnings?: string[];
+  /** Dry run: the first rows as they would be imported. */
+  preview?: Array<{ code?: string; first?: string; last?: string; company?: string; category?: string; exists?: boolean }>;
 }

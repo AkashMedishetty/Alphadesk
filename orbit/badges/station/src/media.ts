@@ -176,6 +176,32 @@ export function ippMediaSource(s: string | null): string | undefined {
 }
 
 /**
+ * Area-sampling taps for one axis when shrinking by `s` (< 1) about `c` with integer offset `off`:
+ * destination pixel d covers source interval [(d - off - c)/s + c, (d + 1 - off - c)/s + c).
+ */
+function areaTaps(n: number, off: number, c: number, s: number, srcLen: number) {
+  const inv = 1 / s;
+  const taps = Math.ceil(inv) + 2;
+  const start = new Int32Array(n);
+  const count = new Int32Array(n);
+  const weight = new Float32Array(n * taps);
+  for (let d = 0; d < n; d++) {
+    const u0 = (d - off - c) * inv + c;
+    const u1 = (d + 1 - off - c) * inv + c;
+    const a = Math.max(0, Math.floor(u0));
+    const b = Math.min(srcLen, Math.ceil(u1));
+    start[d] = a;
+    let k = 0;
+    for (let i = a; i < b && k < taps; i++, k++) {
+      const w = Math.max(0, Math.min(i + 1, u1) - Math.max(i, u0)) / (u1 - u0);
+      weight[d * taps + k] = w;
+    }
+    count[d] = k;
+  }
+  return { start, count, weight, taps };
+}
+
+/**
  * Apply calibration and the profile's page size to a rendered template page:
  * the page is placed at the top-left of the profile's media, scaled by `scalePct` about the template page centre
  * and shifted by (`offsetXmm`, `offsetYmm`). Landscape profiles rotate the result 90° clockwise.
@@ -207,6 +233,39 @@ export function applyCalibration(
         const x1 = Math.min(outW, page.width + ox);
         if (x1 <= x0) continue;
         dst.set(src.subarray(sy * page.width + (x0 - ox), sy * page.width + (x1 - ox)), y * outW + x0);
+      }
+    } else if (s < 1) {
+      // shrinking: exact area averaging (fractional coverage) so 1-dot lines and QR modules stay dark
+      const cx = page.width / 2;
+      const cy = page.height / 2;
+      const xt = areaTaps(outW, ox, cx, s, page.width);
+      const yt = areaTaps(outH, oy, cy, s, page.height);
+      for (let y = 0; y < outH; y++) {
+        const yn = yt.count[y]!;
+        if (yn === 0) continue;
+        const y0 = yt.start[y]!;
+        const yw = y * yt.taps;
+        const drow = y * outW;
+        for (let x = 0; x < outW; x++) {
+          const xn = xt.count[x]!;
+          if (xn === 0) continue;
+          const x0 = xt.start[x]!;
+          const xw = x * xt.taps;
+          let sum = 0;
+          let wsum = 0;
+          for (let j = 0; j < yn; j++) {
+            const row = (y0 + j) * page.width + x0;
+            const wy = yt.weight[yw + j]!;
+            for (let i = 0; i < xn; i++) {
+              const w = wy * xt.weight[xw + i]!;
+              sum += src[row + i]! * w;
+              wsum += w;
+            }
+          }
+          // the part of the destination pixel outside the source page is white paper
+          const v = sum + 255 * Math.max(0, 1 - wsum);
+          dst[drow + x] = v >= 255 ? 255 : Math.round(v);
+        }
       }
     } else {
       const cx = page.width / 2;

@@ -322,7 +322,16 @@ export class PrintQueue {
     this.stopped = true;
     for (const t of this.wakeTimers.values()) clearTimeout(t);
     this.wakeTimers.clear();
-    await Promise.race([Promise.allSettled([...this.workers.values()]), sleep(waitMs)]);
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<void>((r) => {
+      timer = setTimeout(r, waitMs);
+      timer.unref();
+    });
+    try {
+      await Promise.race([Promise.allSettled([...this.workers.values()]), timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /** Make sure the printer's worker is running. */

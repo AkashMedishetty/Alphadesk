@@ -21,6 +21,8 @@
   const title = $derived(
     flow?.error ? 'We hit a snag' : flow?.via === 'dialog' ? 'Opening the print dialog…' : stepIndex >= 3 ? 'Printing your badge…' : 'Getting your badge ready…',
   );
+  /** Live status from the station while a job waits at the printer ("Out of paper — load paper…"). */
+  const note = $derived(!flow?.error && flow?.job?.message ? flow.job.message : null);
 </script>
 
 <main class="printing" class:error={!!flow?.error}>
@@ -60,7 +62,7 @@
             <li class:done={i < stepIndex} class:now={i === stepIndex}>{s.label}</li>
           {/each}
         </ol>
-        {#if app.stats.queue > 1}<p class="faint">{app.stats.queue - 1} ahead of you in the queue</p>{/if}
+        {#if note}<p class="note" data-testid="printing-note">{note}</p>{:else if flow.via === 'station' && app.stats.queue > 1}<p class="faint">{app.stats.queue - 1} ahead of you in the queue</p>{/if}
       {/if}
     </div>
   {:else}
@@ -69,6 +71,12 @@
 </main>
 
 <style>
+  .note {
+    margin-top: 14px;
+    font-size: 17px;
+    font-weight: 600;
+    color: var(--warn, var(--ink));
+  }
   .printing {
     height: 100%;
     display: grid;
@@ -85,7 +93,8 @@
   .printer {
     position: relative;
     width: 260px;
-    height: 250px;
+    /* paper: top 70 + 160 tall + 80 feed travel = 310, so the box reserves the full sheet */
+    height: 316px;
   }
   .body {
     position: absolute;
@@ -256,7 +265,7 @@
   }
   @media (orientation: portrait) {
     .printing {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       grid-template-rows: auto auto;
       align-content: center;
       padding: 32px 28px;

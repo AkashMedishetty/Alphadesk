@@ -247,8 +247,19 @@ describe('WhatsApp webhook', () => {
     await app.close();
   });
 
-  it('skips signature checks when no app secret is configured (and warns once)', async () => {
+  it('refuses webhook POSTs when no app secret is configured (forged vendor messages)', async () => {
     const ctx = fakeCtx({ whatsapp: { ...WA, appSecret: undefined } });
+    const app = await appWith(createIntegrationsWith(ctx, { fetch: mockFetch(() => json(200, {})).fetch, sleep: noSleep }));
+    const raw = JSON.stringify(waPayload([{ from: '15551234567', id: 'w1', type: 'text', text: { body: 'hi' } }]));
+    const res = await app.inject({ method: 'POST', url: '/webhooks/whatsapp', payload: raw, headers: { 'content-type': 'application/json' } });
+    expect(res.statusCode).toBe(503);
+    expect(ctx.store.list('inbox')).toHaveLength(0);
+    expect(ctx.logs.some((l) => l.includes('refusing webhook POSTs'))).toBe(true);
+    await app.close();
+  });
+
+  it('accepts unsigned webhooks only with the explicit dev flag (and warns once)', async () => {
+    const ctx = fakeCtx({ whatsapp: { ...WA, appSecret: undefined, allowUnsigned: true } });
     const app = await appWith(createIntegrationsWith(ctx, { fetch: mockFetch(() => json(200, {})).fetch, sleep: noSleep }));
     const raw = JSON.stringify(waPayload([{ from: '15551234567', id: 'w1', type: 'text', text: { body: 'hi' } }]));
     const res = await app.inject({ method: 'POST', url: '/webhooks/whatsapp', payload: raw, headers: { 'content-type': 'application/json' } });

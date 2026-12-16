@@ -33,7 +33,7 @@ describe('hub wiring with real ai + integrations', () => {
   it('triages inbound WhatsApp messages via integ.onInbound', async () => {
     dir = tempDir();
     const config = testConfig(dir, {
-      whatsapp: { token: 'tok', phoneNumberId: 'PNID', verifyToken: 'verify' },
+      whatsapp: { token: 'tok', phoneNumberId: 'PNID', verifyToken: 'verify', allowUnsigned: true },
     });
     hub = await createHub({ config, createOrchestrator, createIntegrations, log: createLogger('error'), demo: true });
     const vendor = hub.store.put('vendors', {

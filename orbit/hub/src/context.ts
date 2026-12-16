@@ -26,7 +26,8 @@ export interface Config {
   /** Managed Agents: pre-created agent + environment ids (see hub/README). Absent → sessions run in mock mode. */
   managedAgentId?: string;
   managedEnvironmentId?: string;
-  whatsapp?: { token: string; phoneNumberId: string; verifyToken: string; appSecret?: string };
+  /** `allowUnsigned` (WHATSAPP_ALLOW_UNSIGNED=1, dev only) accepts webhook POSTs without WHATSAPP_APP_SECRET. */
+  whatsapp?: { token: string; phoneNumberId: string; verifyToken: string; appSecret?: string; allowUnsigned?: boolean };
   google?: { clientId: string; clientSecret: string; refreshToken: string; calendarId?: string };
   setupSecret: string; // required for /api/bootstrap
   monthlyBudgetUsd?: number; // soft cap; AI refuses new work beyond it

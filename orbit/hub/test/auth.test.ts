@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { hashToken } from '../src/core/auth.ts';
+import type { Notice, ServerMsg } from '../../shared/protocol.ts';
+import { PAIRING_FAILS_GLOBAL, PAIRING_FAILS_PER_IP, PAIRING_MAX_ACTIVE, hashToken } from '../src/core/auth.ts';
 import { SECRET, addUserDevice, bootstrapOwner, makeHub, type TestHub } from './helpers.ts';
 
 let t: TestHub | undefined;
@@ -61,22 +62,33 @@ describe('bootstrap', () => {
 });
 
 describe('pairing', () => {
-  it('shows the code on paired devices (urgent notice) but never returns it to the requester', async () => {
+  it('shows the code only on owner devices (targeted, not stored) and never returns it to the requester', async () => {
     t = await makeHub();
     const { app } = t.hub;
     const early = await app.inject({ method: 'POST', url: '/api/pair/start', payload: { name: 'Mac', kind: 'helper', platform: 'macos' } });
     expect(early.statusCode).toBe(409);
 
     const owner = await bootstrapOwner(t.hub);
+    const viewer = await addUserDevice(t.hub, owner.headers, 'viewer');
+    const delivered: Array<{ deviceId: string; msg: ServerMsg }> = [];
+    t.hub.notify.deliver = (deviceId, msg) => delivered.push({ deviceId, msg });
     const start = await app.inject({ method: 'POST', url: '/api/pair/start', payload: { name: 'Mac', kind: 'helper', platform: 'macos' } });
     expect(start.statusCode).toBe(200);
     const { pairingId, ...rest } = start.json();
     expect(pairingId).toBeTruthy();
     expect(rest).not.toHaveProperty('code');
 
-    const notice = t.hub.store.list('notices').find((n) => n.title.startsWith('Pairing code'));
-    expect(notice?.level).toBe('urgent');
-    const code = notice!.title.replace(/\D/g, '');
+    // not in the shared notices collection (which viewers can read) …
+    expect(t.hub.store.list('notices').some((n) => n.title.startsWith('Pairing code'))).toBe(false);
+    const viewerNotices = await app.inject({ method: 'GET', url: '/api/notices', headers: viewer.headers });
+    expect(viewerNotices.body).not.toContain('Pairing code');
+    // … only delivered to owner devices
+    expect(delivered.map((d) => d.deviceId)).toEqual([owner.deviceId]);
+    const msg = delivered[0].msg as Extract<ServerMsg, { t: 'upsert' }>;
+    const notice = msg.item as Notice;
+    expect(msg.c).toBe('notices');
+    expect(notice.level).toBe('urgent');
+    const code = notice.title.replace(/\D/g, '');
     expect(code).toHaveLength(6);
 
     const wrong = await app.inject({ method: 'POST', url: '/api/pair/complete', payload: { pairingId, code: code === '000000' ? '111111' : '000000' } });
@@ -103,8 +115,47 @@ describe('pairing', () => {
     expect(() => t!.hub.auth.completePairing({ pairingId, code: wrong })).toThrow(/Too many/);
     expect(() => t!.hub.auth.completePairing({ pairingId, code })).toThrow(/expired or not found/);
 
-    for (let i = 0; i < 5; i++) t.hub.auth.startPairing({ name: `d${i}`, kind: 'phone', platform: 'ios' });
-    expect(() => t!.hub.auth.startPairing({ name: 'd6', kind: 'phone', platform: 'ios' })).toThrow(/Too many pending/);
+    for (let i = 0; i < PAIRING_MAX_ACTIVE; i++) t.hub.auth.startPairing({ name: `d${i}`, kind: 'phone', platform: 'ios' }, '10.0.0.9');
+    expect(() => t!.hub.auth.startPairing({ name: 'dx', kind: 'phone', platform: 'ios' }, '10.0.0.9')).toThrow(/Too many pending/);
+    // the cap is per client: one client holding pairings does not lock everyone else out
+    expect(() => t!.hub.auth.startPairing({ name: 'other', kind: 'phone', platform: 'ios' }, '10.0.0.10')).not.toThrow();
+  });
+
+  it('rate-limits wrong codes per client and globally (no brute force by restarting pairings)', async () => {
+    t = await makeHub();
+    await bootstrapOwner(t.hub);
+    const a = t.hub.auth;
+    let fails = 0;
+    // one attacker IP: restart pairings and keep guessing until the per-IP budget is spent
+    while (fails < PAIRING_FAILS_PER_IP) {
+      const { pairingId, code } = a.startPairing({ name: 'x', kind: 'phone', platform: 'ios' }, '10.1.1.1');
+      for (let i = 0; i < 4 && fails < PAIRING_FAILS_PER_IP; i++, fails++) {
+        expect(() => a.completePairing({ pairingId, code: code === '000000' ? '111111' : '000000' }, '10.1.1.1')).toThrow(/Wrong code|Too many/);
+      }
+    }
+    const next = a.startPairing({ name: 'y', kind: 'phone', platform: 'ios' }, '10.1.1.2');
+    expect(() => a.completePairing({ pairingId: next.pairingId, code: next.code }, '10.1.1.1')).toThrow(/Too many wrong codes; try again later/);
+    // another client still pairs
+    expect(a.completePairing({ pairingId: next.pairingId, code: next.code }, '10.1.1.2').device.name).toBe('y');
+
+    // global budget: spread over many IPs, wrong guesses stop at PAIRING_FAILS_GLOBAL per hour
+    let blocked = false;
+    for (let i = 0; i < PAIRING_FAILS_GLOBAL + 10 && !blocked; i++) {
+      try {
+        a.completePairing({ pairingId: 'nope', code: '000000' }, `10.2.${i >> 8}.${i & 255}`);
+      } catch (e) {
+        if (/try again later/.test((e as Error).message)) blocked = true;
+      }
+    }
+    expect(blocked).toBe(true);
+  });
+
+  it('rate-limits wrong setup secrets on bootstrap', async () => {
+    t = await makeHub();
+    const body = { ownerName: 'A', deviceName: 'T', kind: 'tablet', platform: 'android', setupSecret: 'guess' };
+    let last = 0;
+    for (let i = 0; i < 12; i++) last = (await t.hub.app.inject({ method: 'POST', url: '/api/bootstrap', payload: body })).statusCode;
+    expect(last).toBe(429);
   });
 
   it('expires pairings after 10 minutes', async () => {

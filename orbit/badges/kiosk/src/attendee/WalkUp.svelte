@@ -34,7 +34,6 @@
       }),
       context: app.renderContext(),
       mode: 'face' as const,
-      dpi: 300,
       printerMarginMm: prof?.printableMarginMm ?? 4,
     };
   });
@@ -71,7 +70,7 @@
   </header>
 
   <section class="body">
-    <form class="form scroll" onsubmit={submit} novalidate>
+    <form id="walkup-form" class="form scroll" onsubmit={submit} novalidate>
       <h1>Tell us who you are</h1>
       <p class="muted lede">This is what goes on your badge. Fields marked * are required.</p>
       <div class="grid">
@@ -111,7 +110,7 @@
         </div>
       {/if}
       <p class="privacy faint">Your details are used for this event’s check-in only.</p>
-      <button class="btn xl primary submit" type="submit" disabled={busy}>
+      <button class="btn xl primary submit in-form" type="submit" disabled={busy}>
         <Icon name="printer" size={24} /> {busy ? 'Registering…' : 'Register & print badge'}
       </button>
     </form>
@@ -119,6 +118,10 @@
     <aside class="pv" aria-label="Live badge preview">
       <BadgePreview {req} channel="walkup" maxW={230} maxH={330} label="Your badge" />
       <p class="faint cap">Live preview</p>
+      <!-- Landscape: the action stays in view next to the preview while the form scrolls. -->
+      <button class="btn lg primary submit in-aside" type="submit" form="walkup-form" disabled={busy}>
+        <Icon name="printer" size={22} /> {busy ? 'Registering…' : 'Register & print'}
+      </button>
     </aside>
   </section>
 </main>
@@ -208,6 +211,12 @@
   .submit {
     width: 100%;
   }
+  .in-form {
+    display: none;
+  }
+  .in-aside {
+    margin-top: 18px;
+  }
   .pv {
     display: flex;
     flex-direction: column;
@@ -231,7 +240,7 @@
       display: none;
     }
     .body {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       grid-template-rows: auto minmax(0, 1fr);
       padding: 0 24px;
       gap: 0;
@@ -246,6 +255,12 @@
     }
     .pv :global(.paper) {
       height: 170px;
+    }
+    .in-form {
+      display: inline-flex;
+    }
+    .in-aside {
+      display: none;
     }
   }
 </style>
