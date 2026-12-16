@@ -1,7 +1,7 @@
 <script lang="ts">
   import { store } from '../lib/store.svelte.ts';
   import { router } from '../lib/router.svelte.ts';
-  import { renderMarkdown } from '../lib/markdown.ts';
+  import { renderMarkdown, streamRenderer } from '../lib/markdown.ts';
   import { COMMAND_LABEL, COMMAND_TONE, isRunning } from '../lib/labels.ts';
   import { fmtTime } from '../lib/time.ts';
   import Sheet from './Sheet.svelte';
@@ -19,7 +19,17 @@
   });
 
   const running = $derived(cmd ? isRunning(cmd) : false);
-  const html = $derived(cmd ? renderMarkdown(cmd.answer) : '');
+  // While streaming only the open tail block re-renders; the full answer renders once at the end.
+  const stream = streamRenderer();
+  const parts = $derived(cmd && running ? stream(cmd.answer) : { head: '', tail: '' });
+  const html = $derived(cmd && !running ? renderMarkdown(cmd.answer) : '');
+  const failed = $derived(cmd?.state === 'error' && cmd.id.startsWith('tmp-'));
+
+  async function retry() {
+    if (!cmd) return;
+    const tmp = await store.retryCommand(cmd);
+    router.go('/commands/' + tmp, true);
+  }
   const approvals = $derived(cmd ? cmd.approvalIds.map((a) => store.db.approvals[a]).filter(Boolean) : []);
   const session = $derived(cmd?.sessionId ? store.db.sessions[cmd.sessionId] : undefined);
 
@@ -80,7 +90,17 @@
     {/if}
 
     {#if cmd.answer}
-      <div class="md answer" class:streaming={running} aria-live="polite">{@html html}</div>
+      {#if running}
+        <div class="md answer streaming">{@html parts.head}{@html parts.tail}</div>
+      {:else}
+        <div class="md answer">{@html html}</div>
+      {/if}
+    {/if}
+    <!-- Announce the outcome once, not every streamed token. -->
+    <p class="sr-only" aria-live="polite">{cmd.state === 'done' ? 'Answer ready' : cmd.state === 'error' ? 'Command failed' : ''}</p>
+
+    {#if failed}
+      <button class="btn primary sm retry press" onclick={retry}><Icon name="refresh" size={16} />Retry</button>
     {/if}
 
     {#if approvals.length}
@@ -258,7 +278,8 @@
   .ss {
     font-size: var(--t-xs);
   }
-  .cancel {
+  .cancel,
+  .retry {
     margin-top: 14px;
   }
 </style>

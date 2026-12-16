@@ -1,7 +1,7 @@
 <script lang="ts">
   import { store } from '../lib/store.svelte.ts';
   import { router } from '../lib/router.svelte.ts';
-  import type { Reminder } from '../../../shared/protocol.ts';
+  import type { Approval, Reminder } from '../../../shared/protocol.ts';
   import { reminderGroup, type ReminderGroup } from '../lib/derive.ts';
   import { fmtTime, fmtDay, relative, isoToLocalInput, localInputToIso } from '../lib/time.ts';
   import { toggleReminder } from '../lib/actions.ts';
@@ -20,6 +20,9 @@
     g.done = g.done.reverse().slice(0, 30);
     return g;
   });
+  /** Long groups render in pages of PAGE rows (a kiosk can accumulate hundreds). */
+  const PAGE = 100;
+  let shown = $state<Record<ReminderGroup, number>>({ overdue: PAGE, today: PAGE, upcoming: PAGE, done: PAGE });
 
   let quick = $state('');
   let manual = $state(false);
@@ -59,7 +62,13 @@
     const before = r;
     store.drop('reminders', r.id);
     try {
-      await store.api('DELETE', `/reminders/${r.id}`);
+      const res = await store.api<{ ok?: boolean } | Approval>('DELETE', `/reminders/${r.id}`);
+      // Members' deletes become an approval (SPEC rule 1): keep the reminder until it is approved.
+      if (res && 'kind' in res) {
+        store.put('reminders', before);
+        store.put('approvals', res);
+        store.toast('info', 'Delete sent for approval', { label: 'Review', run: () => router.go('/approvals/' + res.id) });
+      }
     } catch (err) {
       store.put('reminders', before);
       store.toast('urgent', (err as Error).message);
@@ -152,7 +161,7 @@
       <section class="grp">
         <div class="section-head"><h2 class:od={k === 'overdue'}>{label} · {groups[k].length}</h2></div>
         <ul class="card list">
-          {#each groups[k] as r (r.id)}
+          {#each groups[k].slice(0, shown[k]) as r (r.id)}
             <li class="wrap">
               <span class="under" aria-hidden="true"><Icon name="check" size={18} stroke={2.4} /></span>
               <div class="row rem" class:done={r.done} use:swipe={() => r}>
@@ -173,6 +182,9 @@
             </li>
           {/each}
         </ul>
+        {#if groups[k].length > shown[k]}
+          <button class="btn ghost sm more press" onclick={() => (shown[k] += PAGE)}>Show {Math.min(PAGE, groups[k].length - shown[k])} more</button>
+        {/if}
       </section>
     {/if}
   {/each}
@@ -183,6 +195,9 @@
 </div>
 
 <style>
+  .more {
+    margin-top: 10px;
+  }
   .quick {
     display: flex;
     align-items: center;

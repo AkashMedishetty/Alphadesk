@@ -62,6 +62,73 @@ export function removeItem(db: DB, c: CollectionName, id: ID): DB {
   return { ...db, [c]: next } as DB;
 }
 
+/** Same content? Cheap checks first (identity, updatedAt), then a JSON comparison of the record. */
+function sameItem(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const ua = (a as { updatedAt?: string }).updatedAt;
+  const ub = (b as { updatedAt?: string }).updatedAt;
+  if (ua !== undefined && ub !== undefined && ua !== ub) return false;
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/**
+ * Applies a (reconnect) snapshot on top of `prev` with structural sharing: unchanged items keep their
+ * object identity and an untouched collection keeps its record, so deriveds and keyed lists over it
+ * do not recompute. `keep(c, id)` items missing from the snapshot are carried over (optimistic ones).
+ */
+export function mergeSnapshot(prev: DB, s: Partial<Snapshot>, keep: (c: CollectionName, id: ID) => boolean = () => false): DB {
+  let changed = false;
+  const db = {} as DB;
+  for (const c of COLLECTIONS) {
+    const old = prev[c] as Record<ID, unknown>;
+    const list = (s[c] ?? []) as Array<{ id: ID }>;
+    const rec: Record<ID, unknown> = {};
+    let same = true;
+    let n = 0;
+    for (const item of list) {
+      if (!item || !item.id) continue;
+      const before = old[item.id];
+      if (sameItem(before, item)) rec[item.id] = before;
+      else {
+        rec[item.id] = item;
+        same = false;
+      }
+      n++;
+    }
+    for (const id in old) {
+      if (!(id in rec) && keep(c, id)) {
+        rec[id] = old[id];
+        n++;
+      }
+    }
+    if (same && n === Object.keys(old).length) (db as Record<string, unknown>)[c] = old;
+    else {
+      (db as Record<string, unknown>)[c] = rec;
+      changed = true;
+    }
+  }
+  return changed ? db : prev;
+}
+
+/** Keeps only the newest `caps[c]` items of each capped collection (by createdAt / receivedAt). */
+export function pruneDB(db: DB, caps: Partial<Record<CollectionName, number>>): DB {
+  let out = db;
+  for (const c of COLLECTIONS) {
+    const cap = caps[c];
+    const rec = db[c] as unknown as Record<ID, Record<string, unknown>>;
+    if (!cap) continue;
+    const ids = Object.keys(rec);
+    if (ids.length <= cap) continue;
+    const key = (id: ID) => String(rec[id].createdAt ?? rec[id].receivedAt ?? '');
+    ids.sort((a, b) => (key(b) < key(a) ? -1 : key(b) > key(a) ? 1 : 0));
+    const next: Record<ID, unknown> = {};
+    for (const id of ids.slice(0, cap)) next[id] = rec[id];
+    out = { ...out, [c]: next } as DB;
+  }
+  return out;
+}
+
 /** Applies a server message. Returns the same reference when nothing changed. */
 export function applyMsg(db: DB, msg: ServerMsg): DB {
   switch (msg.t) {

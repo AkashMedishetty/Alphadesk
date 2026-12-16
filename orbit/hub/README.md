@@ -62,7 +62,7 @@ Secrets are only read from env / the data dir; they are never logged or sent to 
    which `POST /api/pair/complete` exchanges for a device token. Codes expire after 10 minutes
    and lock after 5 wrong tries.
 3. **Tokens** are random 256-bit bearer tokens, stored only as SHA-256 hashes. REST uses
-   `Authorization: Bearer <token>`, the WebSocket uses `/ws?token=<token>`.
+   `Authorization: Bearer <token>`. The WebSocket takes the same header (helpers) or a one-time `?ticket=` from `POST /api/ws/ticket` (browsers); `?token=` is still accepted for older badge stations but should not be used.
 4. **Roles.** Paired devices belong to the owner. To give a teammate access, create a user
    (`POST /api/users {name, role}`) and move their device to it (`PATCH /api/devices/:id {userId}`).
    - `owner` — everything.

@@ -15,6 +15,8 @@
   const text = $derived(edited ?? approval.editableText ?? '');
   let confirming = $state(false);
   let busy = $state(false);
+  // Decisions are not queued offline: they must reach the hub now (or visibly not at all).
+  const offline = $derived(store.conn !== 'live' && !store.demo);
   let confirmTimer: ReturnType<typeof setTimeout> | undefined;
 
   const details = $derived.by(() => {
@@ -23,6 +25,12 @@
     for (const k of ['to', 'subject', 'command', 'deviceName', 'title', 'start', 'end', 'url']) {
       const v = p[k];
       if (typeof v === 'string' && v) out.push([k, v]);
+    }
+    // Device actions keep what will be sent under payload.args — show exactly that.
+    const args = p.args && typeof p.args === 'object' ? (p.args as Record<string, unknown>) : {};
+    for (const k of ['command', 'url', 'text']) {
+      const v = args[k];
+      if (typeof v === 'string' && v && !out.some(([x]) => x === k)) out.push([k, v]);
     }
     if (typeof p.deviceId === 'string') {
       const d = store.get('devices', p.deviceId);
@@ -60,8 +68,8 @@
         {#if destructive || approval.kind === 'agent_session'}
           <a class="btn sm block" href={'#/approvals/' + approval.id}>Review</a>
         {:else}
-          <button class="btn sm ghost" disabled={busy} onclick={() => act('reject')}>Reject</button>
-          <button class="btn sm primary grow" disabled={busy} onclick={() => act('approve')}>
+          <button class="btn sm ghost" disabled={busy || offline} title={offline ? 'Reconnect to decide' : undefined} onclick={() => act('reject')}>Reject</button>
+          <button class="btn sm primary grow" disabled={busy || offline} title={offline ? 'Reconnect to decide' : undefined} onclick={() => act('approve')}>
             <Icon name="check" size={16} stroke={2.2} />{APPROVAL_VERB[approval.kind]}
           </button>
         {/if}
@@ -99,7 +107,7 @@
     {#if approval.editableText !== undefined}
       <section>
         <label class="field">
-          <span>{pending ? 'Message — edit before sending' : 'Message'}</span>
+          <span>{pending ? (approval.kind === 'run_on_device' ? 'Exactly what will be sent — edit before approving' : 'Message — edit before sending') : approval.kind === 'run_on_device' ? 'Sent' : 'Message'}</span>
           {#if pending}
             <textarea class="input msg" rows="6" value={text} oninput={(e) => (edited = e.currentTarget.value)}></textarea>
           {:else}
@@ -107,7 +115,7 @@
           {/if}
         </label>
         {#if pending && edited !== null && edited !== approval.editableText}
-          <button class="reset" onclick={() => (edited = null)}>Reset to draft</button>
+          <button class="reset press" onclick={() => (edited = null)}>Reset to draft</button>
         {/if}
       </section>
     {/if}
@@ -117,15 +125,15 @@
     {/if}
 
     {#if approval.commandId}
-      <button class="link" onclick={() => router.go('/commands/' + approval.commandId)}>
+      <button class="link press" onclick={() => router.go('/commands/' + approval.commandId)}>
         <Icon name="spark" size={16} /> View the command that prepared this
       </button>
     {/if}
 
     {#if pending}
       <div class="decide">
-        <button class="btn" disabled={busy} onclick={() => act('reject')}><Icon name="x" size={18} />Reject</button>
-        <button class="btn grow" class:primary={!confirming && !destructive} class:danger={destructive} disabled={busy || (approval.editableText !== undefined && !text.trim())} onclick={() => act('approve')}>
+        <button class="btn" disabled={busy || offline} title={offline ? 'Reconnect to decide' : undefined} onclick={() => act('reject')}><Icon name="x" size={18} />Reject</button>
+        <button class="btn grow" class:primary={!confirming && !destructive} class:danger={destructive} disabled={busy || offline || (approval.editableText !== undefined && !text.trim())} title={offline ? 'Reconnect to decide' : undefined} onclick={() => act('approve')}>
           <Icon name={destructive ? 'alert' : 'check'} size={18} stroke={2.2} />
           {confirming ? 'Tap again to confirm' : APPROVAL_VERB[approval.kind]}
         </button>

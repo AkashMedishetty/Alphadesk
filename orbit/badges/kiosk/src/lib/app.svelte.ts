@@ -65,6 +65,7 @@ const LS = {
   theme: 'orbit.kiosk.theme',
   printPath: 'orbit.kiosk.printPath',
   mock: 'orbit.kiosk.mock',
+  pinLength: 'orbit.kiosk.pinLength',
 };
 
 function lsGet(k: string): string | null {
@@ -171,6 +172,13 @@ export class App {
   private replayTimer: ReturnType<typeof setInterval> | null = null;
   private toastSeq = 0;
   perf: Record<string, number> = {};
+
+  /** Digits in the staff PIN once this tablet has seen it (PIN pads auto-submit at that length); 0 = unknown. */
+  get pinLength(): number {
+    if (this.mock) return 4; // demo PIN 1234
+    const n = Number(lsGet(LS.pinLength));
+    return n >= 4 && n <= 12 ? n : 0;
+  }
 
   get printPath(): PrintPath {
     return this.printPathOverride ?? this.settings.printPath;
@@ -503,7 +511,10 @@ export class App {
     let ok = false;
     try {
       ok = await this.station.verifyPin(pin);
-      if (ok) void this.kv.set('pinCache', makePinCache(pin));
+      if (ok) {
+        void this.kv.set('pinCache', makePinCache(pin));
+        lsSet(LS.pinLength, String(pin.length));
+      }
     } catch {
       ok = checkPinCache(pin, await this.kv.get<PinCache>('pinCache'));
     }
@@ -516,6 +527,7 @@ export class App {
     try {
       const { token } = await this.station.pair(pin, navigator.userAgent.includes('Android') ? 'Android kiosk' : 'Kiosk');
       lsSet(LS.token, token);
+      lsSet(LS.pinLength, String(pin.length));
       void this.kv.set('pinCache', makePinCache(pin));
       this.needsPairing = false;
       await this.connect();
@@ -724,7 +736,8 @@ export class App {
       return;
     }
     try {
-      if (!a.checkedInAt) await this.station.checkin({ id: a.id }).then((r) => this.index.upsert(r.attendee)).catch(() => markLocal());
+      // Check-in and print are independent: send both at once so "Print" is accepted in one round trip.
+      if (!a.checkedInAt) void this.station.checkin({ id: a.id }).then((r) => this.index.upsert(r.attendee)).catch(() => markLocal());
       const job = await this.station.print({ attendeeId: a.id, template, copies: opts.copies, profileId, requestId: this.flow.requestId });
       this.perf.printAcceptedMs = performance.now() - t0;
       if (this.flow?.attendee.id !== a.id) return;

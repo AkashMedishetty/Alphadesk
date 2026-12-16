@@ -60,7 +60,7 @@
     <section class="liveev card" aria-label="Live event">
       <div class="le-top">
         <span class="pill success"><span class="dot live pulse"></span>Live</span>
-        <a class="le-title clamp-1" href={'#/events/' + liveEvent.id}>{liveEvent.title}</a>
+        <a class="le-title clamp-1 press" href={'#/events/' + liveEvent.id}>{liveEvent.title}</a>
       </div>
       <div class="le-grid">
         <div>
@@ -127,8 +127,11 @@
             <li class="nowline end"><span class="nl-dot"></span><span class="nl-t num">{fmtTime(now)}</span></li>
           {/if}
         </ol>
-      {:else}
+      {:else if store.hydrated}
         <div class="card empty"><Icon name="events" size={28} />A clear day. Ask Orbit to plan something.</div>
+      {:else}
+        <!-- Same footprint as a short timeline, so the first snapshot does not shift the page. -->
+        <div class="card skel tl-skel" aria-busy="true" aria-label="Loading today"><span></span><span></span><span></span><span></span></div>
       {/if}
     </section>
 
@@ -170,8 +173,10 @@
               </a>
             {/each}
           </div>
-        {:else}
+        {:else if store.hydrated}
           <div class="card empty">No events in the next week.</div>
+        {:else}
+          <div class="card skel wk-skel" aria-busy="true" aria-label="Loading events"><span></span><span></span><span></span><span></span></div>
         {/if}
       </section>
     </div>
@@ -209,8 +214,35 @@
   }
   .hr {
     display: flex;
+    justify-content: flex-end;
     gap: 6px;
     padding-top: 4px;
+    /* fits "Reconnecting": the pill's text changes must not re-flow the hero */
+    flex: none;
+    min-width: 128px;
+    min-height: 30px;
+  }
+  .skel {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 18px 16px;
+  }
+  .skel span {
+    display: block;
+    height: 16px;
+    border-radius: 8px;
+    background: var(--surface-3);
+    opacity: 0.6;
+  }
+  .skel span:nth-child(2n) {
+    width: 72%;
+  }
+  .tl-skel {
+    min-height: 236px;
+  }
+  .wk-skel {
+    min-height: 264px;
   }
 
   .needs {
@@ -302,6 +334,9 @@
     color: var(--text);
     flex: 1;
     min-width: 0;
+    /* 44 px tall hit area, same visual */
+    padding-block: 11px;
+    margin-block: -11px;
   }
   .le-grid {
     display: grid;
@@ -402,7 +437,9 @@
   .tb {
     display: flex;
     flex-direction: column;
+    justify-content: center;
     min-width: 0;
+    min-height: 44px;
     color: var(--text);
     padding: 6px 0;
   }
@@ -609,7 +646,8 @@
       min-height: 88px;
     }
   }
-  @media (min-width: 900px) {
+  /* The Live column (from 1100 px) shows the connection pill and agents. */
+  @media (min-width: 1100px) {
     .hr {
       display: none;
     }

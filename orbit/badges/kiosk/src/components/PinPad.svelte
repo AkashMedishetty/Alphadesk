@@ -2,7 +2,9 @@
   import { app } from '../lib/app.svelte.ts';
   import Icon from './Icon.svelte';
 
-  let { reason, onresult, verify = (pin: string) => app.verifyPin(pin), length = 4, title = 'Staff PIN' }: {
+  // `length` auto-submits once that many digits are typed. The station's PIN is 4–12 digits (6 on first run),
+  // so until this tablet has seen a correct PIN its length is unknown (0) and staff confirm with the OK key.
+  let { reason, onresult, verify = (pin: string) => app.verifyPin(pin), length = app.pinLength, title = 'Staff PIN' }: {
     reason: string;
     onresult: (ok: boolean, pin?: string) => void;
     verify?: (pin: string) => Promise<boolean>;
@@ -17,10 +19,10 @@
 
   async function press(d: string) {
     if (busy) return;
-    if (pin.length >= 8) return;
+    if (pin.length >= 12) return;
     pin += d;
     msg = '';
-    if (pin.length >= length) await submit();
+    if (length > 0 && pin.length >= length) await submit();
   }
 
   async function submit() {
@@ -65,7 +67,7 @@
     <button class="btn icon ghost close" onclick={() => onresult(false)} aria-label="Cancel"><Icon name="x" /></button>
   </div>
   <div class="dots" class:shake aria-live="polite">
-    {#each Array(Math.max(length, pin.length)) as _, i}
+    {#each Array(Math.max(length || 4, pin.length)) as _, i}
       <span class:on={i < pin.length}></span>
     {/each}
   </div>
@@ -74,9 +76,9 @@
     {#each ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as d}
       <button class="key" onclick={() => press(d)}>{d}</button>
     {/each}
-    <button class="key fn" onclick={() => (pin = '')} aria-label="Clear">Clear</button>
-    <button class="key" onclick={() => press('0')}>0</button>
     <button class="key fn" onclick={() => (pin = pin.slice(0, -1))} aria-label="Delete"><Icon name="back" /></button>
+    <button class="key" onclick={() => press('0')}>0</button>
+    <button class="key fn ok" onclick={() => void submit()} aria-label="OK" disabled={!pin || busy}><Icon name="check" /></button>
   </div>
 </div>
 
@@ -204,6 +206,12 @@
     font-size: 15px;
     color: var(--ink-2);
     background: transparent;
+  }
+  .key.ok {
+    color: var(--accent);
+  }
+  .key:disabled {
+    opacity: 0.35;
   }
   @media (max-height: 640px) {
     .key {

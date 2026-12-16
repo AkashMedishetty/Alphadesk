@@ -108,7 +108,7 @@ orbit-helper config set <key> <value>     # restart the helper afterwards
 | `allowRun` | `false` | accept approved `run` requests |
 | `runShell` | `false` | let `run` use `/bin/sh -c` / PowerShell |
 | `allowedCommands` | `[]` | comma-separated executable allowlist (empty = any) |
-| `syncClipboard` | `true` | push clipboard changes and accept `clipboard.set` |
+| `syncClipboard` | `false` | push clipboard changes and accept `clipboard.set` (opt-in: clipboards hold passwords and OTPs; the hub keeps the last one 10 min, owner-only) |
 | `reportFrontApp` | `false` | include the frontmost app in status (macOS) |
 | `statusIntervalS` | `30` | seconds between status reports |
 | `deviceName`, `hubUrl` | from pairing | |

@@ -17,7 +17,11 @@
     return g;
   });
   let tab = $state<EventBucket>(store.events.some((e) => e.status === 'live') ? 'live' : 'upcoming');
-  const list = $derived(groups[tab]);
+  /** Render at most `limit` cards; "Show more" pages in the rest (keeps a long-lived kiosk light). */
+  const PAGE = 100;
+  let limit = $state(PAGE);
+  const all = $derived(groups[tab]);
+  const list = $derived(all.slice(0, limit));
   const STATUS_TONE: Record<string, string> = { live: 'success', wrap: 'success', confirmed: 'accent', planning: '', lead: 'warn', done: '', cancelled: 'urgent' };
 </script>
 
@@ -25,7 +29,7 @@
   <div class="screen-head"><h1>Events</h1></div>
   <div class="chips tabs">
     {#each TABS as [k, label] (k)}
-      <button class="chip" aria-pressed={tab === k} onclick={() => (tab = k)}>
+      <button class="chip" aria-pressed={tab === k} onclick={() => ((tab = k), (limit = PAGE))}>
         {#if k === 'live' && groups.live.length}<span class="dot live pulse"></span>{/if}
         {label}<span class="cnt num">{groups[k].length}</span>
       </button>
@@ -57,12 +61,18 @@
         </a>
       {/each}
     </div>
+    {#if all.length > limit}
+      <button class="btn ghost sm more press" onclick={() => (limit += PAGE)}>Show {Math.min(PAGE, all.length - limit)} more</button>
+    {/if}
   {:else}
     <div class="card empty"><Icon name="events" size={30} />No {TABS.find((t) => t[0] === tab)?.[1].toLowerCase()} events.</div>
   {/if}
 </div>
 
 <style>
+  .more {
+    margin-top: 14px;
+  }
   .tabs {
     margin-bottom: 18px;
   }

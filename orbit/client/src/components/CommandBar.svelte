@@ -206,6 +206,14 @@
     place-items: center;
     color: var(--text-2);
     flex: none;
+    position: relative;
+  }
+  /* 44 × 44 hit area around the 40 px visual */
+  .ibtn::after,
+  .send::after {
+    content: '';
+    position: absolute;
+    inset: -2px;
   }
   .ibtn.on {
     color: #fff;

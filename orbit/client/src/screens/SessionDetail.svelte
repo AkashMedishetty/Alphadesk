@@ -12,27 +12,64 @@
   const s = $derived(store.db.sessions[id]);
   const active = $derived(s ? s.state === 'running' || s.state === 'starting' || s.state === 'waiting' || s.state === 'idle' : false);
 
-  let lines = $state.raw<SessionLogLine[]>([]);
+  type Line = SessionLogLine & { key: string };
+  let lines = $state.raw<Line[]>([]);
   let loading = $state(true);
   let text = $state('');
   let logEl: HTMLElement | undefined = $state();
   let stick = true;
 
-  // Fetch history, then follow live lines (deduped by time+text).
+  /**
+   * Fetch history, then follow live lines (deduped by time+kind+text). Lines are keyed and appended in
+   * place (binary insertion only for an out-of-order line); at the cap the oldest drop from the head,
+   * so a new line adds one row instead of rewriting all of them. Live lines are batched per frame.
+   */
   $effect(() => {
     const sid = id;
     let alive = true;
     lines = [];
     loading = true;
     const seen = new Set<string>();
-    const key = (l: SessionLogLine) => l.at + '|' + l.kind + '|' + l.text;
+    const keyOf = (l: SessionLogLine) => l.at + '|' + l.kind + '|' + l.text;
     const add = (batch: SessionLogLine[]) => {
-      const fresh = batch.filter((l) => !seen.has(key(l)));
-      if (!fresh.length) return;
-      for (const l of fresh) seen.add(key(l));
-      lines = [...lines, ...fresh].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(-MAX);
+      let next: Line[] | null = null;
+      for (const l of batch) {
+        const key = keyOf(l);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        next ??= lines.slice();
+        const item: Line = { ...l, key };
+        if (!next.length || next[next.length - 1].at <= l.at) next.push(item);
+        else {
+          let lo = 0;
+          let hi = next.length;
+          while (lo < hi) {
+            const mid = (lo + hi) >> 1;
+            if (next[mid].at <= l.at) lo = mid + 1;
+            else hi = mid;
+          }
+          next.splice(lo, 0, item);
+        }
+      }
+      if (!next) return;
+      if (next.length > MAX) {
+        for (const d of next.slice(0, next.length - MAX)) seen.delete(d.key);
+        next = next.slice(next.length - MAX);
+      }
+      lines = next;
     };
-    const unsub = store.subscribeSession(sid, (l) => alive && add([l]));
+    let queued: SessionLogLine[] = [];
+    let raf = 0;
+    const unsub = store.subscribeSession(sid, (l) => {
+      if (!alive) return;
+      queued.push(l);
+      raf ||= requestAnimationFrame(() => {
+        raf = 0;
+        const b = queued;
+        queued = [];
+        if (alive) add(b);
+      });
+    });
     store
       .api<SessionLogLine[]>('GET', `/sessions/${sid}/log`)
       .then((h) => alive && add(Array.isArray(h) ? h : []))
@@ -40,6 +77,7 @@
       .finally(() => alive && (loading = false));
     return () => {
       alive = false;
+      cancelAnimationFrame(raf);
       unsub();
     };
   });
@@ -100,7 +138,7 @@
       {:else if !lines.length}
         <p class="faint pad">No output yet.</p>
       {/if}
-      {#each lines as l, i (i)}
+      {#each lines as l (l.key)}
         <div class="ln {l.kind}">
           <span class="lt num">{fmtTime(l.at)}</span>
           <span class="lk">{KIND_LABEL[l.kind]}</span>
@@ -156,6 +194,9 @@
     grid-template-columns: 62px 26px 1fr;
     padding: 2px 14px;
     color: var(--text-2);
+    /* off-screen rows skip layout/paint */
+    content-visibility: auto;
+    contain-intrinsic-size: auto 20px;
   }
   .lt {
     color: var(--text-3);

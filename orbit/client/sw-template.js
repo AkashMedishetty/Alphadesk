@@ -15,13 +15,28 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
+  // Keep the previous version's cache: a page still running the old build may lazy-load one of its
+  // hashed chunks after this worker takes over. Older ones go. (CacheStorage keys are in creation order.)
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('orbit-') && k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => {
+        const old = keys.filter((k) => k.startsWith('orbit-') && k !== CACHE);
+        return Promise.all(old.slice(0, -1).map((k) => caches.delete(k)));
+      })
       .then(() => self.clients.claim()),
   );
 });
+
+// The hub sends `Vary: Origin` (CORS) while precache requests carry no Origin and module/CSS requests
+// do, so every lookup ignores Vary — otherwise the precache never matches and offline start is blank.
+const MATCH = { ignoreVary: true };
+/** Venue Wi-Fi can be associated but dead: past this, a cached shell beats waiting for TCP timeouts. */
+const NAV_TIMEOUT_MS = 1500;
+
+function cachedShell() {
+  return caches.match('/index.html', MATCH).then((r) => r || caches.match('/', MATCH));
+}
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
@@ -30,26 +45,46 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api') || url.pathname.startsWith('/ws') || url.pathname.startsWith('/webhooks')) return;
 
-  // App shell: network-first (fresh deploys win), cached copy when offline.
+  // App shell: network-first (fresh deploys win), but the cached copy after NAV_TIMEOUT_MS or offline.
   if (req.mode === 'navigate' || url.pathname === '/' || url.pathname === '/index.html') {
+    const network = fetch(req).then((res) => {
+      if (res.ok) {
+        const copy = res.clone();
+        event.waitUntil(caches.open(CACHE).then((c) => c.put('/index.html', copy)));
+      }
+      return res;
+    });
     event.respondWith(
-      fetch(req)
-        .then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put('/index.html', copy));
+      new Promise((resolve) => {
+        let done = false;
+        const settle = (r) => {
+          if (!done && r) {
+            done = true;
+            resolve(r);
           }
-          return res;
-        })
-        .catch(() => caches.match('/index.html').then((r) => r || caches.match('/'))),
+        };
+        // On timeout with nothing cached, settle() ignores undefined and we keep waiting for the network.
+        const timer = setTimeout(() => cachedShell().then(settle), NAV_TIMEOUT_MS);
+        network.then(
+          (res) => {
+            clearTimeout(timer);
+            settle(res);
+          },
+          () => {
+            clearTimeout(timer);
+            cachedShell().then((r) => settle(r || Response.error()));
+          },
+        );
+      }),
     );
+    event.waitUntil(network.catch(() => {}));
     return;
   }
 
-  // Hashed assets are immutable: cache-first.
+  // Hashed assets are immutable: cache-first (any version's cache).
   if (url.pathname.startsWith('/assets/')) {
     event.respondWith(
-      caches.match(req).then(
+      caches.match(req, MATCH).then(
         (hit) =>
           hit ||
           fetch(req).then((res) => {
@@ -66,7 +101,7 @@ self.addEventListener('fetch', (event) => {
 
   // Everything else (icons, manifest): stale-while-revalidate.
   event.respondWith(
-    caches.match(req).then((hit) => {
+    caches.match(req, MATCH).then((hit) => {
       const net = fetch(req)
         .then((res) => {
           if (res.ok) {
@@ -75,7 +110,7 @@ self.addEventListener('fetch', (event) => {
           }
           return res;
         })
-        .catch(() => hit);
+        .catch(() => hit || Response.error());
       return hit || net;
     }),
   );

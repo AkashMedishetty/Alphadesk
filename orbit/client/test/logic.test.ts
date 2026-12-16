@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { renderMarkdown, escapeHtml } from '../src/lib/markdown.ts';
-import { applyMsg, emptyDB, fromSnapshot, trimForCache, toSnapshot } from '../src/lib/sync.ts';
+import { renderMarkdown, escapeHtml, streamRenderer } from '../src/lib/markdown.ts';
+import { applyMsg, emptyDB, fromSnapshot, mergeSnapshot, pruneDB, trimForCache, toSnapshot } from '../src/lib/sync.ts';
 import { todayTimeline, groupThreads, needsYou, dayOfFocus, eventBucket, upcomingEvents, reminderGroup } from '../src/lib/derive.ts';
 import { countdown, setTimeZone, dayKey } from '../src/lib/time.ts';
 import type { Command, InboxMessage, RunSheetItem, Reminder, AgencyEvent, Approval } from '../../shared/protocol.ts';
@@ -156,4 +156,50 @@ test('countdown formatting', () => {
   assert.equal(countdown(65_000), '1:05');
   assert.equal(countdown(3_725_000), '1:02:05');
   assert.equal(countdown(-30_000), '-0:30');
+});
+
+test('mergeSnapshot reuses unchanged items and collections, keeps optimistic commands', () => {
+  const cmd = (id: string, answer = '') => ({ id, userId: 'u', text: 'x', state: 'done', steps: [], answer, approvalIds: [], createdAt: '2026-12-16T10:00:00.000Z' }) as Command;
+  const prev = fromSnapshot({ commands: [cmd('a'), cmd('b'), cmd('tmp-1')], events: [{ id: 'e1', title: 'Gala', updatedAt: '1' } as unknown as AgencyEvent] });
+  // same content, new objects (as JSON from the hub)
+  const same = mergeSnapshot(prev, JSON.parse(JSON.stringify(toSnapshot(prev))), (c, id) => c === 'commands' && id.startsWith('tmp-'));
+  assert.equal(same, prev, 'nothing changed → same DB reference');
+
+  const snap = { ...toSnapshot(prev), commands: [cmd('a'), cmd('b', 'changed')], events: JSON.parse(JSON.stringify(toSnapshot(prev).events)) };
+  const next = mergeSnapshot(prev, snap, (c, id) => c === 'commands' && id.startsWith('tmp-'));
+  assert.notEqual(next, prev);
+  assert.equal(next.events, prev.events, 'untouched collection keeps its record');
+  assert.equal(next.commands.a, prev.commands.a, 'unchanged item keeps identity');
+  assert.notEqual(next.commands.b, prev.commands.b);
+  assert.equal(next.commands.b.answer, 'changed');
+  assert.ok(next.commands['tmp-1'], 'optimistic command carried over');
+  const dropped = mergeSnapshot(prev, { ...snap, commands: [cmd('a')] });
+  assert.equal(dropped.commands['tmp-1'], undefined);
+  assert.equal(dropped.commands.b, undefined);
+});
+
+test('pruneDB keeps the newest items of capped collections only', () => {
+  const notices = Array.from({ length: 10 }, (_, i) => ({ id: 'n' + i, level: 'info', title: 't', createdAt: `2026-12-16T10:0${i}:00.000Z`, read: false }));
+  const db = fromSnapshot({ notices: notices as never, events: [{ id: 'e' } as never] });
+  const out = pruneDB(db, { notices: 3 });
+  assert.deepEqual(Object.keys(out.notices).sort(), ['n7', 'n8', 'n9']);
+  assert.equal(out.events, db.events);
+  assert.equal(pruneDB(db, { notices: 50 }), db);
+});
+
+test('streamRenderer renders completed blocks once and matches the full render when done', () => {
+  const r = streamRenderer();
+  const full = 'Intro **bold**\n\n- one\n- two\n\n```\na\n\nb\n```\n\nTail *it*';
+  let last = { head: '', tail: '' };
+  const heads: string[] = [];
+  for (let i = 1; i <= full.length; i++) {
+    last = r(full.slice(0, i));
+    heads.push(last.head);
+  }
+  // the head only ever grows by whole blocks; a blank line inside a code fence is not a cut
+  for (let i = 1; i < heads.length; i++) assert.ok(heads[i].startsWith(heads[i - 1]));
+  assert.ok(!heads.some((h) => h.includes('<pre><code>a</code></pre>')), 'fence is never split');
+  assert.equal(last.head + last.tail, renderMarkdown('Intro **bold**') + renderMarkdown('- one\n- two') + renderMarkdown('```\na\n\nb\n```') + renderMarkdown('Tail *it*'));
+  // a reset (text no longer extends the previous) starts over
+  assert.equal(r('New').head, '');
 });

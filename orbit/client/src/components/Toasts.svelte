@@ -9,9 +9,9 @@
       <span class="dot" class:live={t.level === 'success'} class:urgent={t.level === 'urgent'} class:warn={t.level === 'warn'} class:accent={t.level === 'info'}></span>
       <span class="txt">{t.text}</span>
       {#if t.action}
-        <button class="act" onclick={() => { t.action?.run(); store.dismissToast(t.id); }}>{t.action.label}</button>
+        <button class="act press" onclick={() => { t.action?.run(); store.dismissToast(t.id); }}>{t.action.label}</button>
       {/if}
-      <button class="x" aria-label="Dismiss" onclick={() => store.dismissToast(t.id)}><Icon name="x" size={16} /></button>
+      <button class="x press" aria-label="Dismiss" onclick={() => store.dismissToast(t.id)}><Icon name="x" size={16} /></button>
     </div>
   {/each}
 </div>

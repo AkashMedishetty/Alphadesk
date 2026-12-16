@@ -23,6 +23,11 @@ export interface StationConfig {
   logLevel: LogLevel;
   /** Station display name (webhooks, hub). Env STATION_NAME. */
   name?: string;
+  /**
+   * usb-direct device roots. Env STATION_USB_DEV_ROOT (default /dev/usb) and STATION_USB_SYS_ROOT (default
+   * /sys/class/usbmisc). Only for rehearsals and end-to-end tests with a fake usblp device (a plain file).
+   */
+  usb?: { devRoot?: string; sysRoot?: string };
 }
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -46,5 +51,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): StationConfig 
     dev: env.STATION_DEV === '1' || env.NODE_ENV === 'development',
     logLevel: (['debug', 'info', 'warn', 'error', 'silent'].includes(env.LOG_LEVEL ?? '') ? env.LOG_LEVEL : 'info') as LogLevel,
     name: env.STATION_NAME || undefined,
+    usb:
+      env.STATION_USB_DEV_ROOT || env.STATION_USB_SYS_ROOT
+        ? { devRoot: env.STATION_USB_DEV_ROOT ? resolve(env.STATION_USB_DEV_ROOT) : undefined, sysRoot: env.STATION_USB_SYS_ROOT ? resolve(env.STATION_USB_SYS_ROOT) : undefined }
+        : undefined,
   };
 }

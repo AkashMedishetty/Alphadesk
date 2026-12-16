@@ -35,7 +35,7 @@ change to `shared/protocol.ts` / `hub/src/context.ts` and say so in your report.
 
 ## Env (hub)
 
-`PORT` (8787) · `ORBIT_DATA_DIR` (./data) · `ORBIT_PUBLIC_URL` · `TZ` · `ORBIT_SETUP_SECRET` (required for first-run bootstrap; dev default printed to console) · `ANTHROPIC_API_KEY` · `ORBIT_MODEL` (claude-opus-5-5) · `ORBIT_MANAGED_AGENT_ID` · `ORBIT_MANAGED_ENV_ID` · `ORBIT_MONTHLY_BUDGET_USD` · `WHATSAPP_TOKEN` · `WHATSAPP_PHONE_NUMBER_ID` · `WHATSAPP_VERIFY_TOKEN` · `WHATSAPP_APP_SECRET` · `GOOGLE_CLIENT_ID` · `GOOGLE_CLIENT_SECRET` · `GOOGLE_REFRESH_TOKEN` · `GOOGLE_CALENDAR_ID`
+`PORT` (8787) · `ORBIT_DATA_DIR` (./data) · `ORBIT_PUBLIC_URL` · `TZ` · `ORBIT_SETUP_SECRET` (required for first-run bootstrap; dev default printed to console) · `ANTHROPIC_API_KEY` · `ORBIT_MODEL` (claude-opus-5-5) · `ORBIT_MANAGED_AGENT_ID` · `ORBIT_MANAGED_ENV_ID` · `ORBIT_MONTHLY_BUDGET_USD` · `WHATSAPP_TOKEN` · `WHATSAPP_PHONE_NUMBER_ID` · `WHATSAPP_VERIFY_TOKEN` · `WHATSAPP_APP_SECRET` · `WHATSAPP_ALLOW_UNSIGNED` (dev only) · `GOOGLE_CLIENT_ID` · `GOOGLE_CLIENT_SECRET` · `GOOGLE_REFRESH_TOKEN` · `GOOGLE_CALENDAR_ID`
 
 ## Boot order (hub/src/index.ts)
 
@@ -47,10 +47,10 @@ change to `shared/protocol.ts` / `hub/src/context.ts` and say so in your report.
 
 ## Hard rules
 
-1. **The agent prepares, a human sends.** WhatsApp/email to anyone, calendar writes, running commands on a device, deleting, and starting paid agent sessions go through `ctx.approvals.request(...)`. Only the approval executor performs them.
+1. **The agent prepares, a human sends.** WhatsApp/email to anyone, calendar writes, acting on a device (run, open a URL, set or read its clipboard, remote desktop), changing a vendor's phone/email, deleting, and starting or resuming paid agent sessions go through `ctx.approvals.request(...)`. Only the approval executor performs them. An owner's own tap in the UI is itself the human decision for device actions other than `run` and for deletes; anyone else's request (a member, the AI) becomes an approval. Cancelling a command withdraws its pending approvals.
 2. **Ack fast.** `POST /api/command` returns the queued Command in < 100 ms; all AI work is async and streamed (`command.delta`, `upsert commands`).
 3. **Secrets** only from env / data dir, never logged, never sent to clients.
-4. **Auth** on every `/api` route and the WS except health, pair/start, pair/complete, bootstrap, and the WhatsApp webhook (which verifies its signature when `WHATSAPP_APP_SECRET` is set). Tokens stored hashed (sha256).
+4. **Auth** on every `/api` route and the WS except health, pair/start, pair/complete, bootstrap, and the WhatsApp webhook (which requires a valid signature; without `WHATSAPP_APP_SECRET` it refuses POSTs unless `WHATSAPP_ALLOW_UNSIGNED=1`). The check uses the matched route, never the raw URL (deny by default). Tokens stored hashed (sha256), never in URLs (WS: header or one-time ticket). Public endpoints are rate-limited per client and globally; pairing codes go only to owner devices.
 5. Times stored ISO-8601 UTC; displayed in the user's timezone.
 
 ## Performance budget (the client runs on a 2017 Snapdragon 625 tablet, 3 GB RAM, Chrome/WebView or WPE)

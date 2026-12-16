@@ -109,7 +109,7 @@ export function createStation(o: StationOptions): Station {
     virtualPrintMs: o.virtualPrintMs,
     mdns: o.mdns,
     readSysDeviceIds: o.readSysDeviceIds,
-    usb: o.usb,
+    usb: o.usb ?? config.usb,
     onStatus: (p) => bus.emit('printer', p),
   });
   if (o.ensureVirtualPrinter !== false) printers.ensureVirtual();

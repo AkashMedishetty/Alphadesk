@@ -271,11 +271,14 @@ export type HelperAction = 'notify' | 'clipboard.set' | 'clipboard.get' | 'open_
 
 // ───────────────────────────── REST ─────────────────────────────
 // All REST endpoints live under /api, JSON in/out, auth: `Authorization: Bearer <deviceToken>`
-// (WebSocket: /ws?token=<deviceToken>). Errors: { error: string } with 4xx/5xx.
+// (WebSocket: /ws with the same header, or /ws?ticket=<one-time ticket from POST /api/ws/ticket> from browsers;
+// the legacy /ws?token= is deprecated). Errors: { error: string } with 4xx/5xx.
+// Public (no token): health, bootstrap, pair/start, pair/complete — rate-limited per client and globally.
 //
 // POST   /api/pair/start            {name, kind, platform}            -> {pairingId, expiresAt}   (no auth; the 6-digit code is NOT
-//                                                                      returned — it is shown as an urgent Notice on already-paired devices and on the
-//                                                                      hub console; the new device asks the user to type it in)
+//                                                                      returned — it is sent as an urgent Notice to OWNER devices only (not stored
+//                                                                      or broadcast) and printed on the hub console; the new device asks for it)
+// POST   /api/ws/ticket                                               -> {ticket, expiresAt}   (one-time, 60 s; for opening the WebSocket)
 // POST   /api/pair/complete         {pairingId, code}                 -> {deviceToken, device, user}
 // POST   /api/bootstrap             {ownerName, deviceName, kind, platform, setupSecret}
 //                                                                      -> {deviceToken, device, user}   (only when no users exist)
@@ -284,22 +287,25 @@ export type HelperAction = 'notify' | 'clipboard.set' | 'clipboard.get' | 'open_
 // POST   /api/command               {text}                            -> Command (state 'queued', returned < 100ms)
 // POST   /api/command/:id/cancel                                      -> Command
 // GET/POST/PATCH/DELETE /api/:collection[/:id]   for events, vendors, runsheet, reminders, notices
+//                                                                      (DELETE: owner → {ok:true}; member → 202 Approval kind 'delete'; notices direct)
 // PATCH  /api/inbox/:id             {read?, eventId?, vendorId?}
 // POST   /api/approvals/:id/decide  {decision:'approve'|'reject', editedText?} -> Approval
 // GET    /api/sessions/:id/log      ?after=<iso>                     -> SessionLogLine[]
 // POST   /api/sessions              {title, goal, autoApprove?}       -> 202 Approval (kind 'agent_session', pending)
 //                                                                      | 201 AgentSession (owner with autoApprove:true starts immediately)
-// POST   /api/sessions/:id/message  {text}                            -> {ok:true}
+// POST   /api/sessions/:id/message  {text}                            -> {ok:true}   (owner only; 409 for an ended paid session)
 // POST   /api/sessions/:id/stop                                       -> AgentSession
-// POST   /api/devices/:id/action    {action: HelperAction, args}      -> {requestId, ok, result} | 202 Approval (for 'run')
-//                                                                      (409 helper offline, 504 helper error/timeout)
+// POST   /api/devices/:id/action    {action: HelperAction, args}      -> {requestId, ok, result} | 202 Approval kind 'run_on_device'
+//                                                                      ('run' always; open_url/clipboard.*/remote_desktop unless the caller is an owner)
+//                                                                      args are strict per action: run {command}, open_url {url}, clipboard.set {text},
+//                                                                      notify {title?, body?}, others {}  (409 helper offline, 504 helper error/timeout)
 // PATCH  /api/devices/:id           {name?, userId?}                  -> Device   (owner only; reassign a paired device to a user)
 // DELETE /api/devices/:id                                             -> {ok:true} (owner only; revokes its tokens)
 // GET    /api/users                                                   -> User[]
 // POST   /api/users                 {name, role}                      -> User     (owner only; then PATCH a device's userId to it)
 // PATCH  /api/users/:id             {name?, role?}                    -> User     (owner only)
-// GET    /api/clipboard                                               -> {text, deviceId?, at}   (latest clipboard pushed by a helper)
-// POST   /api/clipboard             {text, deviceId?}                 -> {ok, sent: ID[], failed: ID[]}  (clipboard.set to helper(s))
+// GET    /api/clipboard                                               -> {text, deviceId?, at}   (owner only; latest helper clipboard, empty after 10 min)
+// POST   /api/clipboard             {text, deviceId?}                 -> {ok, sent: ID[], failed: ID[]}  (owner only; clipboard.set to helper(s))
 // POST   /api/notices/read-all                                        -> {ok, count}
 // GET    /api/:collection?limit=n   any collection (read-only for inbox, approvals, commands, sessions, devices)
 // POST   /api/push/subscribe        PushSubscriptionJSON              -> {ok:true}

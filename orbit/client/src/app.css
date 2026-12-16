@@ -11,7 +11,8 @@
   --line-2: rgba(255, 255, 255, 0.11);
   --text: #eef1f5;
   --text-2: #a4adba;
-  --text-3: #6b7583;
+  --text-3: #8a95a5; /* ≥4.8:1 on every dark surface (WCAG AA) */
+  --badge-ink: #2a0a0a; /* on the dark-theme coral badge: 6.6:1 */
   --accent: #8e9dff;
   --accent-2: #7488ff;
   --accent-ink: #0a0c12;
@@ -81,16 +82,17 @@
     --line-2: rgba(16, 20, 28, 0.14);
     --text: #0d1117;
     --text-2: #4a5361;
-    --text-3: #868f9c;
+    --text-3: #5f6876;
+    --badge-ink: #ffffff;
     --accent: #4157ec;
     --accent-2: #3047e0;
     --accent-ink: #ffffff;
     --accent-soft: rgba(65, 87, 236, 0.1);
-    --urgent: #dc3d43;
+    --urgent: #b8282f;
     --urgent-soft: rgba(220, 61, 67, 0.1);
-    --warn: #b7780b;
+    --warn: #8a5a00;
     --warn-soft: rgba(214, 150, 20, 0.13);
-    --success: #18915a;
+    --success: #0e7346;
     --success-soft: rgba(24, 145, 90, 0.1);
     --overlay: rgba(14, 17, 23, 0.36);
     --shadow-pop: 0 12px 32px rgba(16, 20, 28, 0.16), 0 0 0 1px var(--line);
@@ -107,16 +109,17 @@
   --line-2: rgba(16, 20, 28, 0.14);
   --text: #0d1117;
   --text-2: #4a5361;
-  --text-3: #868f9c;
+  --text-3: #5f6876;
+  --badge-ink: #ffffff;
   --accent: #4157ec;
   --accent-2: #3047e0;
   --accent-ink: #ffffff;
   --accent-soft: rgba(65, 87, 236, 0.1);
-  --urgent: #dc3d43;
+  --urgent: #b8282f;
   --urgent-soft: rgba(220, 61, 67, 0.1);
-  --warn: #b7780b;
+  --warn: #8a5a00;
   --warn-soft: rgba(214, 150, 20, 0.13);
-  --success: #18915a;
+  --success: #0e7346;
   --success-soft: rgba(24, 145, 90, 0.1);
   --overlay: rgba(14, 17, 23, 0.36);
   --shadow-pop: 0 12px 32px rgba(16, 20, 28, 0.16), 0 0 0 1px var(--line);
@@ -232,6 +235,12 @@ button {
 }
 
 /* ───────────────────────── primitives ───────────────────────── */
+/* Every tappable thing gives instant feedback (tap highlight is off). .press/.btn/.chip/.row win. */
+a:active,
+button:active {
+  opacity: 0.6;
+  transition: opacity 0s;
+}
 .press {
   transition: transform var(--fast) var(--ease), opacity var(--fast) var(--ease);
 }
@@ -342,7 +351,7 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 14px;
   border-radius: var(--r-pill);
   border: 1px solid var(--line-2);
@@ -381,7 +390,7 @@ button {
   padding: 0 5px;
   border-radius: var(--r-pill);
   background: var(--urgent);
-  color: #fff;
+  color: var(--badge-ink);
   font-size: 11px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -431,9 +440,16 @@ button {
   font-size: var(--t-xs);
   font-weight: 600;
   color: var(--text-2);
-  min-height: 32px;
+  /* 44 px hit area without changing the visual rhythm */
+  min-height: 44px;
+  padding: 0 8px;
+  margin: -6px -8px;
   display: inline-flex;
   align-items: center;
+}
+.section-head a:active,
+.section-head button:active {
+  opacity: 0.6;
 }
 
 .list {

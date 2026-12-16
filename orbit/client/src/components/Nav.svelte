@@ -170,15 +170,27 @@
       box-shadow: 0 0 0 2px var(--bg-2);
     }
   }
+  /* Short landscape screens (the 960×600 tablet): keep the labels, just tighter. */
   @media (min-width: 600px) and (max-height: 640px) {
-    .rail-item .lbl {
-      display: none;
-    }
     .rail-item {
-      padding: 11px 0;
+      gap: 2px;
+      padding: 5px 0 4px;
+    }
+    .rail-item .lbl {
+      font-size: 10px;
+      line-height: 1.1;
+    }
+    .rail-item .ico :global(svg) {
+      width: 20px;
+      height: 20px;
+    }
+    .rail-items {
+      gap: 2px;
     }
     .brand {
-      margin-bottom: 4px;
+      width: 40px;
+      height: 40px;
+      margin-bottom: 2px;
     }
   }
 </style>

@@ -100,3 +100,30 @@ export function renderMarkdown(src: string): string {
   flushList();
   return out.join('');
 }
+
+/**
+ * Incremental renderer for a growing (streaming) answer. Completed blocks — everything up to the last
+ * blank line outside a code fence — are rendered once and kept (`head`); only the open tail block is
+ * re-rendered per update. Total work is O(n) instead of O(n²) over a long answer, and the head's DOM
+ * can stay untouched. Render the final text with renderMarkdown() once streaming ends.
+ */
+export function streamRenderer(): (src: string) => { head: string; tail: string } {
+  let doneSrc = '';
+  let head = '';
+  return (src) => {
+    if (!src.startsWith(doneSrc)) {
+      doneSrc = '';
+      head = '';
+    }
+    const cut = src.lastIndexOf('\n\n');
+    if (cut > doneSrc.length) {
+      const block = src.slice(doneSrc.length, cut);
+      const fences = (src.slice(0, cut).match(/^```/gm) ?? []).length;
+      if (fences % 2 === 0) {
+        head += renderMarkdown(block);
+        doneSrc = src.slice(0, cut + 2);
+      }
+    }
+    return { head, tail: renderMarkdown(src.slice(doneSrc.length)) };
+  };
+}

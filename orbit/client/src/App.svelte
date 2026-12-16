@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { store } from './lib/store.svelte.ts';
   import { router } from './lib/router.svelte.ts';
   import Lazy, { preload, type Loader } from './components/Lazy.svelte';
@@ -83,11 +84,25 @@
   });
 
   let scroller: HTMLElement | undefined = $state();
-  // New screen → start at the top.
+  /**
+   * Kept-alive screens share one scroller, so remember each route's scroll position: Inbox → thread →
+   * Back lands where you were. Fresh (detail) routes start at the top.
+   */
+  const scrollPos = new Map<string, number>();
+  let activeKey = '';
+  const routeKey = $derived(parts.join('/'));
+  function onScroll() {
+    if (scroller) scrollPos.set(activeKey, scroller.scrollTop);
+  }
   $effect(() => {
-    void parts[0];
-    void parts[1];
-    scroller?.scrollTo(0, 0);
+    const key = routeKey;
+    const target = keepKey !== null ? (scrollPos.get(key) ?? 0) : 0;
+    activeKey = key;
+    void tick().then(() =>
+      requestAnimationFrame(() => {
+        if (activeKey === key) scroller?.scrollTo(0, target);
+      }),
+    );
   });
 
   // Warm every lazy screen once idle so later navigation is instant (and SW-cached).
@@ -151,7 +166,7 @@
       <div class="cmd-slot">
         <CommandBar />
       </div>
-      <main class="content" bind:this={scroller} id="main">
+      <main class="content" bind:this={scroller} onscroll={onScroll} id="main">
         {#if store.conn !== 'live'}
           <div class="conn-float"><ConnPill /></div>
         {/if}
@@ -254,6 +269,9 @@
       padding-left: var(--s7);
       padding-right: var(--s7);
     }
+  }
+  /* The Live column only from 1100 px: the 960 px tablet keeps the whole width for the main view. */
+  @media (min-width: 1100px) {
     .live-col {
       display: block;
       width: 288px;

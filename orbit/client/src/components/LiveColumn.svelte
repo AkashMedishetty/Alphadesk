@@ -109,7 +109,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    min-height: 40px;
+    min-height: 44px;
     color: var(--text-2);
     font-size: var(--t-sm);
   }
