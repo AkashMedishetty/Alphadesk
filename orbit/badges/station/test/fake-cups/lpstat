@@ -1,0 +1,41 @@
+#!/bin/sh
+# fake lpstat for one USB Pantum BP2310 queue.
+. "$(dirname "$0")/_common.sh"
+mode=""; which=""; long=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -e) mode=e; shift ;;
+    -v) mode=v; shift ;;
+    -l) long=1; shift ;;
+    -p) mode=p; shift ;;
+    -a) mode=a; shift ;;
+    -W) which="$2"; shift 2 ;;
+    -o) mode=o; shift ;;
+    *) shift ;;
+  esac
+done
+alerts=$(cat "$FAKE_CUPS_DIR/alerts" 2>/dev/null)
+case "$mode" in
+  e) echo "$Q" ;;
+  v) echo "device for $Q: $URI" ;;
+  a) if [ -f "$FAKE_CUPS_DIR/rejecting" ]; then echo "$Q not accepting requests since Wed 16 Dec 2026 09:00:00 AM UTC -"; else echo "$Q accepting requests since Wed 16 Dec 2026 09:00:00 AM UTC"; fi ;;
+  p)
+    if [ -n "$alerts" ]; then
+      echo "printer $Q disabled since Wed 16 Dec 2026 09:00:00 AM UTC -"
+      echo "	$(cat "$FAKE_CUPS_DIR/message" 2>/dev/null || echo 'Printer needs attention.')"
+    elif ls "$FAKE_CUPS_DIR/jobs" | grep -q .; then
+      echo "printer $Q now printing $(ls "$FAKE_CUPS_DIR/jobs" | head -n 1).  enabled since Wed 16 Dec 2026 09:00:00 AM UTC"
+    else
+      echo "printer $Q is idle.  enabled since Wed 16 Dec 2026 09:00:00 AM UTC"
+    fi
+    if [ "$long" = 1 ]; then
+      echo "	Form mounted:"
+      echo "	Description: Pantum BP2310 Series"
+      echo "	Alerts: ${alerts:-none}"
+      echo "	Location: Registration desk"
+    fi ;;
+  o)
+    dir=jobs; [ "$which" = completed ] && dir=completed
+    for j in $(ls "$FAKE_CUPS_DIR/$dir"); do echo "$j               orbit          12345   Wed 16 Dec 2026 09:00:00 AM UTC"; done ;;
+esac
+exit 0

@@ -70,6 +70,12 @@ export async function createHub(opts: CreateHubOptions): Promise<Hub> {
   const integ = opts.createIntegrations(ctx);
   ctx.integrations = integ.registry;
   const orchestrator = opts.createOrchestrator(ctx);
+  // Inbound WhatsApp/Gmail messages → AI triage (+ drafted reply as a pending approval).
+  integ.onInbound?.((id) => {
+    void Promise.resolve()
+      .then(() => orchestrator.triage(id))
+      .catch((err) => log.warn('triage failed', { messageId: id, error: err instanceof Error ? err.message : String(err) }));
+  });
   registerCoreExecutors({ approvals, store, helpers, orchestrator });
 
   const auth = new AuthService(db, store, notify, config, log, now);

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Orbit OS setup</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 16px; box-sizing: border-box;
+         background: #0b0d12; color: #e8eaf0; font: 17px/1.55 system-ui, sans-serif; }
+  main { max-width: 40rem; }
+  h1 { font-size: 1.6rem; margin: 0 0 .25rem; }
+  .muted { color: #9aa3b5; }
+  code, pre { background: #161a23; border-radius: 6px; }
+  code { padding: 2px 6px; }
+  pre { padding: 12px 14px; overflow-x: auto; white-space: pre-wrap; word-break: break-all; }
+  ol { padding-left: 1.2rem; }
+  li { margin: .6rem 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Orbit OS is running</h1>
+  <p class="muted">Device <code>@HOST@</code> · IP <code>@IPS@</code></p>
+  <p>This tablet does not know your Orbit hub yet. Finish setup from a computer:</p>
+  <ol>
+    <li>Connect the tablet with USB (postmarketOS USB networking) and run
+      <pre>ssh &lt;your pmbootstrap user&gt;@172.16.42.1</pre>
+      or, if it is already on Wi-Fi, ssh to one of the IPs above.</li>
+    <li>Join Wi-Fi (if needed):
+      <pre>sudo nmcli device wifi connect "&lt;SSID&gt;" password "&lt;password&gt;"</pre></li>
+    <li>Point the kiosk at your hub and restart it:
+      <pre>sudo sed -i 's|^ORBIT_URL=.*|ORBIT_URL="https://your-hub.example.com/?platform=orbit-os"|' /etc/conf.d/orbit-kiosk
+sudo rc-service orbit-kiosk restart</pre></li>
+    <li>The Orbit client opens. Pair it with the 6-digit code shown on one of your other Orbit devices.</li>
+  </ol>
+  <p class="muted">Logs: <code>/var/log/orbit-kiosk.log</code> · Settings: <code>/etc/conf.d/orbit-kiosk</code></p>
+</main>
+</body>
+</html>

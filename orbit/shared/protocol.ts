@@ -114,6 +114,12 @@ export interface InboxMessage {
   /** AI-drafted reply awaiting approval, if any. */
   draftApprovalId?: ID;
   receivedAt: ISODate;
+  /** Provider message id (WhatsApp wamid, Gmail message id) — used for dedup and delivery tracking. */
+  externalId?: string;
+  /** Outbound delivery state reported by the provider (WhatsApp status callbacks). */
+  delivery?: 'sent' | 'delivered' | 'read' | 'failed';
+  /** Provider error text when delivery === 'failed'. */
+  deliveryError?: string;
 }
 
 /**

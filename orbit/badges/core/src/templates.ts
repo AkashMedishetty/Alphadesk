@@ -88,7 +88,7 @@ export interface BadgeTemplate {
   safeMarginMm: number;
   slots: BadgeSlot[];
   cropMarks?: { lengthMm: number; offsetMm: number } | null;
-  /** Dashed fold guides at these page coordinates (mm), drawn only in the page margins. */
+  /** Light dashed fold guides at these page coordinates (mm), clipped to the printable area. */
   foldLines?: { x?: number[]; y?: number[] };
   front: TemplateElement[];
   back?: TemplateElement[];
@@ -237,7 +237,7 @@ function insertFront(w: number, h: number, m: number): TemplateElement[] {
     { id: 'event', type: 'text', field: 'event', box: { x: m, y: m, w: cw - 24, h: 3.6 }, align: 'left', valign: 'top', weight: 800, uppercase: true, letterSpacing: 0.14, maxFontPt: 8, minFontPt: 5.5 },
     { id: 'logo', type: 'logo', box: { x: w - m - 22, y: m - 0.5, w: 22, h: 7 }, align: 'right', valign: 'top' },
     { id: 'rule', type: 'rule', box: { x: m, y: m + 7.5, w: cw, h: 0 }, thicknessMm: 0.3 },
-    { id: 'first', type: 'text', field: 'first', box: { x: m - 0.3, y: 15, w: leftW + 0.6, h: 17 }, align: 'left', valign: 'bottom', weight: 800, maxFontPt: 46, minFontPt: 14, maxLines: 1, letterSpacing: -0.025 },
+    { id: 'first', type: 'text', field: 'first', box: { x: m - 0.3, y: 15, w: leftW + 0.6, h: 17 }, align: 'left', valign: 'bottom', weight: 800, maxFontPt: 46, minFontPt: 14, maxLines: 2, lineHeight: 0.98, letterSpacing: -0.025 },
     { id: 'last', type: 'text', field: 'last', box: { x: m - 0.2, y: 33.5, w: leftW + 0.4, h: 8 }, align: 'left', valign: 'top', weight: 600, maxFontPt: 20, minFontPt: 9, maxLines: 1, letterSpacing: -0.01 },
     { id: 'company', type: 'text', field: 'company', box: { x: m, y: 44, w: leftW, h: 4.6 }, align: 'left', valign: 'top', weight: 800, maxFontPt: 11, minFontPt: 6.5, maxLines: 1 },
     { id: 'title', type: 'text', field: 'title', box: { x: m, y: 49.6, w: leftW, h: 3.8 }, align: 'left', valign: 'top', weight: 400, maxFontPt: 8.5, minFontPt: 6, maxLines: 1, gray: 40 },

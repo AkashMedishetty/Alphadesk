@@ -1,0 +1,24 @@
+#!/bin/sh
+# fake lpinfo -v / -l -v with the USB BP2310 (and a network backend line, like real CUPS).
+. "$(dirname "$0")/_common.sh"
+case "$*" in
+  *-l*)
+    cat <<DEV
+Device: uri = $URI
+        class = direct
+        info = Pantum BP2310 Series
+        make-and-model = Pantum BP2310 Series
+        device-id = $DEVICE_ID
+        location =
+Device: uri = socket
+        class = network
+        info = AppSocket/HP JetDirect
+        make-and-model = Unknown
+        device-id =
+        location =
+DEV
+    ;;
+  *)
+    echo "network socket"
+    echo "direct $URI" ;;
+esac

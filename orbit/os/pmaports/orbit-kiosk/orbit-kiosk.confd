@@ -1,0 +1,49 @@
+# shellcheck shell=sh disable=SC2034
+# /etc/conf.d/orbit-kiosk — Orbit OS kiosk settings. Restart to apply:  rc-service orbit-kiosk restart
+
+# The Orbit hub URL the kiosk opens (the hub serves the client app). Use https:// in production.
+# Leave empty on first boot: the kiosk then shows a local setup page with the device's IP and the
+# commands to finish setup over SSH.
+# "?platform=orbit-os" lets the client know it runs on Orbit OS (ignored if unsupported).
+ORBIT_URL=""
+
+# Unix user the kiosk runs as (created by the package; no password, no login shell).
+ORBIT_USER="orbit"
+
+# How the browser gets onto the screen:
+#   cage — cage Wayland kiosk compositor + cog (default; best touch/input/rotation support)
+#   drm  — cog's own DRM/KMS backend, no compositor at all (~20 MB less RAM; rotation and
+#          multi-touch depend on the cog/WPE version — verify on your device)
+ORBIT_MODE="cage"
+
+# Extra arguments for cog. Verify flag names with `cog --help` for the cog version in your Alpine
+# release. --device-scale is useful on dense panels (Tab 4 8 Plus: 1920x1200 at 8" -> 1.5 to 2).
+ORBIT_COG_ARGS="--device-scale=1.5"
+
+# Extra arguments for cage. -d: no client-side decorations. -s: allow VT switching (Ctrl+Alt+Fn)
+# for debugging; remove it for a locked-down kiosk.
+ORBIT_CAGE_ARGS="-d -s"
+
+# Display rotation applied by cage via wlr-randr when available, e.g. "90" for landscape on a
+# portrait-native panel. Empty = panel default.
+ORBIT_ROTATE=""
+
+# Seconds to wait for the hub to answer /api/health before starting the browser anyway (the client
+# shows its cached snapshot offline, so this only avoids a blank error page right after boot).
+ORBIT_WAIT_HUB=30
+
+# Restart the kiosk once a day at this local time (HH:MM) to return WebKit memory on 3 GB devices.
+# Empty disables it. Only restarts when the session has been up for at least an hour.
+ORBIT_DAILY_RESTART="04:00"
+
+# Services that are disabled at install time if they exist and are enabled (saves RAM/CPU on a
+# single-purpose device). Bluetooth stays on by default: barcode scanners and keyboards use it.
+ORBIT_DISABLE_SERVICES="cups-browsed avahi-daemon ModemManager ofono eg25-manager"
+
+# Preferred CPU frequency governor (falls back to ondemand, then whatever the kernel offers).
+ORBIT_GOVERNOR="schedutil"
+
+# supervise-daemon restarts the kiosk whenever it exits or crashes (the watchdog):
+respawn_delay=3
+respawn_period=120
+respawn_max=0

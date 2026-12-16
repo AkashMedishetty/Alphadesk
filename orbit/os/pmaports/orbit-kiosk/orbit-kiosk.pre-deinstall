@@ -1,0 +1,5 @@
+#!/bin/sh
+rc-service orbit-kiosk stop >/dev/null 2>&1
+rc-update del orbit-kiosk default >/dev/null 2>&1
+rc-update del orbit-tune boot >/dev/null 2>&1
+exit 0

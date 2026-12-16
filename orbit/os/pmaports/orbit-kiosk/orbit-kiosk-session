@@ -1,0 +1,120 @@
+#!/bin/sh
+# Orbit kiosk session — started by the orbit-kiosk OpenRC service as the kiosk user.
+# Waits (briefly) for the hub, then runs cage + cog (or cog on DRM) pointed at ORBIT_URL.
+# Exits when the browser exits; supervise-daemon then restarts it (watchdog).
+set -u
+
+CONF=/etc/conf.d/orbit-kiosk
+# shellcheck source=/dev/null
+[ -r "$CONF" ] && . "$CONF"
+
+: "${ORBIT_URL:=}"
+: "${ORBIT_MODE:=cage}"
+: "${ORBIT_COG_ARGS:=}"
+: "${ORBIT_CAGE_ARGS:=-d}"
+: "${ORBIT_ROTATE:=}"
+: "${ORBIT_WAIT_HUB:=30}"
+: "${ORBIT_DAILY_RESTART:=}"
+: "${XDG_RUNTIME_DIR:=/run/user/$(id -u)}"
+
+export XDG_RUNTIME_DIR
+export XDG_SESSION_TYPE=wayland
+# cage: keep running even if no keyboard/mouse is attached (touch-only tablet)
+export WLR_LIBINPUT_NO_DEVICES=1
+# cog: start the Wayland view full-screen
+export COG_PLATFORM_WL_VIEW_FULLSCREEN=1
+# WebKit: let the GPU (freedreno on Adreno 506) do compositing; keep the cache small
+export WEBKIT_DISABLE_COMPOSITING_MODE=0
+
+log() { printf '%s orbit-kiosk: %s\n' "$(date '+%Y-%m-%dT%H:%M:%S')" "$*"; }
+
+html_escape() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/"/\&quot;/g'; }
+# Escapes a string for use as a sed replacement (with | as the delimiter).
+sed_repl() { printf '%s' "$1" | sed -e 's/[&|\\]/\\&/g'; }
+
+# First boot / not configured: render a local page that explains how to finish setup.
+setup_page() {
+	page="$XDG_RUNTIME_DIR/orbit-setup.html"
+	ips="$(ip -4 -o addr show scope global 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | tr '\n' ' ')"
+	[ -n "$ips" ] || ips="(no network yet)"
+	host="$(hostname 2>/dev/null || echo orbit)"
+	tpl="${ORBIT_SETUP_TEMPLATE:-/usr/share/orbit-kiosk/setup.html}"
+	sed -e "s|@IPS@|$(sed_repl "$(html_escape "$ips")")|g" -e "s|@HOST@|$(sed_repl "$(html_escape "$host")")|g" "$tpl" >"$page"
+	printf 'file://%s' "$page"
+}
+
+wait_for_hub() {
+	url="$1"
+	case "$url" in http://* | https://*) ;; *) return 0 ;; esac
+	origin="$(printf '%s' "$url" | sed -E 's|^(https?://[^/?#]+).*|\1|')"
+	i=0
+	while [ "$i" -lt "$ORBIT_WAIT_HUB" ]; do
+		if wget -q -T 3 -O /dev/null "$origin/api/health" 2>/dev/null; then
+			log "hub reachable at $origin"
+			return 0
+		fi
+		i=$((i + 3))
+		sleep 3
+	done
+	log "hub not reachable after ${ORBIT_WAIT_HUB}s; starting anyway (client works from its cached snapshot)"
+}
+
+target="$ORBIT_URL"
+if [ -z "$target" ]; then
+	target="$(setup_page)"
+	log "ORBIT_URL not set; showing setup page"
+else
+	wait_for_hub "$target"
+fi
+
+# Word-splitting of the *_ARGS variables is intended (they hold several flags).
+# shellcheck disable=SC2086
+case "$ORBIT_MODE" in
+drm)
+	log "starting cog on DRM/KMS -> $target"
+	cog --platform=drm $ORBIT_COG_ARGS "$target" &
+	;;
+*)
+	log "starting cage + cog -> $target"
+	if [ -n "$ORBIT_ROTATE" ] && command -v wlr-randr >/dev/null 2>&1; then
+		# cage runs the given command as its only client; rotate first, then exec cog.
+		cage $ORBIT_CAGE_ARGS -- sh -c 'out="$(wlr-randr | awk "NR==1{print \$1}")"; [ -n "$out" ] && wlr-randr --output "$out" --transform "$1"; shift; exec cog --platform=wl "$@"' \
+			orbit-rotate "$ORBIT_ROTATE" $ORBIT_COG_ARGS "$target" &
+	else
+		cage $ORBIT_CAGE_ARGS -- cog --platform=wl $ORBIT_COG_ARGS "$target" &
+	fi
+	;;
+esac
+child=$!
+started=$(date +%s)
+
+timer=""
+# Daily restart (memory hygiene): a small background watcher TERMs the browser at the set time.
+if [ -n "$ORBIT_DAILY_RESTART" ]; then
+	(
+		while sleep 30; do
+			if [ "$(date +%H:%M)" = "$ORBIT_DAILY_RESTART" ] && [ $(($(date +%s) - started)) -gt 3600 ]; then
+				log "daily restart"
+				kill -TERM "$child" 2>/dev/null
+				exit 0
+			fi
+		done
+	) &
+	timer=$!
+fi
+
+# shellcheck disable=SC2329 # invoked via trap
+stop_all() {
+	[ -n "$timer" ] && kill "$timer" 2>/dev/null
+	kill -TERM "$child" 2>/dev/null
+	wait "$child" 2>/dev/null
+	exit 0
+}
+# Forward stop signals from supervise-daemon to the browser/compositor.
+trap stop_all TERM INT HUP
+
+wait "$child"
+status=$?
+[ -n "$timer" ] && kill "$timer" 2>/dev/null
+log "session ended (status $status); supervise-daemon will restart it"
+exit "$status"

@@ -1,0 +1,14 @@
+#!/sbin/openrc-run
+# shellcheck shell=sh
+description="Orbit OS performance tuning (CPU governor)"
+
+depend() {
+	after sysfs
+	before orbit-kiosk
+}
+
+start() {
+	ebegin "Applying Orbit performance settings"
+	/usr/sbin/orbit-tune boot >/dev/null
+	eend 0
+}

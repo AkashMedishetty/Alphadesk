@@ -1,0 +1,30 @@
+{
+  "name": "@orbit/badge-kiosk",
+  "version": "1.0.0",
+  "description": "Orbit Badge Station kiosk — Svelte 5 PWA for the Lenovo Tab 4 8 Plus: self check-in, walk-ups, live badge preview, staff mode",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --host",
+    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "test": "vitest run",
+    "icons": "node scripts/icons.cjs",
+    "screenshots": "node scripts/screenshots.cjs",
+    "perf": "node scripts/perf.cjs"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@types/node": "^26.6.12",
+    "svelte": "^5.61.1",
+    "svelte-check": "^4.8.1",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "jsqr": "^1.4.0"
+  }
+}

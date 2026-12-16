@@ -1,0 +1,20 @@
+{
+  "name": "Orbit Badge Kiosk",
+  "short_name": "Badges",
+  "description": "Self check-in and on-site badge printing",
+  "id": "./",
+  "start_url": "./#/",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#0c0d10",
+  "theme_color": "#4a3aff",
+  "categories": ["business", "productivity"],
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

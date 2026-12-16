@@ -320,7 +320,8 @@ export function parseMediaName(name: string): { width: number; height: number } 
   const m = /_(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)(mm|in)$/.exec(name);
   if (!m) return null;
   const k = m[3] === 'in' ? 25.4 : 1;
-  return { width: Number(m[1]) * k, height: Number(m[2]) * k };
+  const r = (v: number) => Math.round(v * 1000) / 1000;
+  return { width: r(Number(m[1]) * k), height: r(Number(m[2]) * k) };
 }
 
 /** Build a media-col collection for Print-Job (dimensions in hundredths of mm). */

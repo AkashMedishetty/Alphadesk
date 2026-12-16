@@ -139,3 +139,18 @@ station** by default, with direct calls as an option when both are on the same n
 Station settings for this: `sourceUrl`, `sourceToken`, `pullIntervalS`, `printRequestsPull` (on/off), `webhookUrl`,
 `webhookSecret`, `corsOrigins[]`. Station tests must cover: pull pagination + `deleted`, print-request pull with
 idempotent `requestId`, webhook signature format + retry from outbox after restart.
+
+## NEW: `usb-direct` backend — our own Pantum driver (INTEGRATION LEAD: wire this in)
+
+`badges/driver` (`@orbit/pantum-driver`) is DONE and verified byte-identical to Pantum's official filter (no Pantum
+binary needed, any CPU). It makes the **tablet alone** drive the USB BP2310 — this is now the PREFERRED setup:
+
+| Where | How |
+|---|---|
+| Kiosk on stock Android Chrome | `kiosk/src/lib/usb-direct.ts`: render with badge-core + `encodePantumJob` in a Web Worker → `@orbit/pantum-driver/webusb` (`requestPantumPrinter()` from a tap in Printer setup, `reconnectPantumPrinter()` on load). Needs a **secure context** (HTTPS or localhost) — see driver README for the three options. Print path names: `usb-direct` (kiosk, no station needed), `station`, `dialog`. |
+| Station on Linux (Orbit OS on the tablet, Raspberry Pi, any box) | `station/src/printers/usb-direct.ts` PrintBackend using `@orbit/pantum-driver/node` (`/dev/usb/lp*`), 600 dpi, MediaProfile → driver options mapping per the driver README. |
+
+Read `badges/driver/README.md` ("Integrating usb-direct") for the exact API, the MediaProfile mapping (B5 → ISOB5,
+custom size minimums 74.8×147.8 mm), and the known limits (one-way stream: job "done" = write complete + port status).
+Deployment guide order now: (1) tablet alone + USB-OTG + `usb-direct` (to be validated on the real printer with the
+driver's safe first-print procedure), (2) x86 box with CUPS + official driver, (3) `dialog` fallback.

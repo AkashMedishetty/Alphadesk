@@ -1,0 +1,93 @@
+# Contributor: Orbit contributors
+# Maintainer: Orbit contributors
+#
+# Orbit OS kiosk: boots a postmarketOS / Alpine device straight into the Orbit client, full-screen.
+#   postmarketOS base (UI "none") -> seatd -> cage (Wayland kiosk compositor) -> cog (WPE WebKit)
+#
+# Build (from a pmbootstrap work environment, see os/README.md):
+#   cp -r os/pmaports/orbit-kiosk "$(pmbootstrap config aports)/temp/"
+#   pmbootstrap checksum orbit-kiosk   # regenerate sha512sums after editing any source file
+#   pmbootstrap build orbit-kiosk
+#
+# Package names below were chosen against Alpine edge / pmaports at the time of writing.
+# VERIFY each one with `apk search -x <name>` (or pkgs.alpinelinux.org) for your release:
+#   cage, cog (WPE launcher; pulls wpewebkit + wpebackend-fdo), seatd, pipewire, wireplumber,
+#   pipewire-pulse, networkmanager, networkmanager-wifi, networkmanager-cli, zram-init,
+#   mesa-dri-gallium (freedreno for Adreno 5xx, also covers Intel/AMD/RPi), font-dejavu,
+#   font-noto-emoji, wlr-randr; printing subpackage: cups, cups-filters, ipp-usb;
+#   waydroid subpackage: waydroid. wget comes from busybox.
+pkgname=orbit-kiosk
+pkgver=1.0.0
+pkgrel=0
+pkgdesc="Orbit OS kiosk: boot straight into the Orbit client (cage + cog/WPE WebKit)"
+url="https://wiki.postmarketos.org/wiki/Main_Page" # replace with your Orbit repository URL
+arch="noarch"
+license="MIT"
+depends="
+	cage
+	cog
+	seatd
+	dbus
+	pipewire
+	wireplumber
+	pipewire-pulse
+	networkmanager
+	networkmanager-wifi
+	networkmanager-cli
+	zram-init
+	mesa-dri-gallium
+	font-dejavu
+	font-noto-emoji
+	wlr-randr
+	"
+install="$pkgname.pre-install $pkgname.post-install $pkgname.post-upgrade $pkgname.pre-deinstall"
+subpackages="$pkgname-waydroid:_waydroid:noarch $pkgname-printing:_printing:noarch"
+source="
+	orbit-kiosk.initd
+	orbit-kiosk.confd
+	orbit-kiosk-session
+	orbit-tune
+	orbit-tune.initd
+	90-orbit.conf
+	setup.html
+	"
+options="!check" # shell + config only; verified by `sh -n` in the Orbit repo CI
+builddir="$srcdir"
+
+package() {
+	install -Dm755 "$srcdir"/orbit-kiosk.initd "$pkgdir"/etc/init.d/orbit-kiosk
+	install -Dm644 "$srcdir"/orbit-kiosk.confd "$pkgdir"/etc/conf.d/orbit-kiosk
+	install -Dm755 "$srcdir"/orbit-kiosk-session "$pkgdir"/usr/libexec/orbit-kiosk/session
+	install -Dm755 "$srcdir"/orbit-tune "$pkgdir"/usr/sbin/orbit-tune
+	install -Dm755 "$srcdir"/orbit-tune.initd "$pkgdir"/etc/init.d/orbit-tune
+	install -Dm644 "$srcdir"/90-orbit.conf "$pkgdir"/etc/sysctl.d/90-orbit.conf
+	install -Dm644 "$srcdir"/setup.html "$pkgdir"/usr/share/orbit-kiosk/setup.html
+}
+
+# Android apps via Waydroid (LXC container). Adds ~700 MB-1.2 GB RAM while running; see os/waydroid.md.
+# waydroid lives in Alpine community / pmaports; it needs a kernel with binder (pmOS device kernels
+# for msm8953 mainline usually enable it — check `zcat /proc/config.gz | grep BINDER`).
+_waydroid() {
+	pkgdesc="Orbit OS: Android apps via Waydroid"
+	depends="$pkgname waydroid"
+	mkdir -p "$subpkgdir"
+}
+
+# USB printing (e.g. the Pantum BP2310 badge printer) for the Orbit badge station on this device.
+# The Pantum CUPS filter is x86-only upstream: on ARM tablets prefer running the badge station on a
+# small x86 box, or test driverless IPP-over-USB (ipp-usb) if the printer supports it.
+_printing() {
+	pkgdesc="Orbit OS: CUPS printing for the badge station"
+	depends="$pkgname cups cups-filters ipp-usb"
+	mkdir -p "$subpkgdir"
+}
+
+sha512sums="
+b507cfc257eccb45d129059b1ae5d53b3f704a514ca6f84635fa08c6e38d96d09c891ee0377409f1ce187157c26beee585e356d696086e05bf8cc71adfd8e327  orbit-kiosk.initd
+27876442708a13bb5e3e5bede97d73d161bce088769f6bc6123232f6a0102be7b1ba2364bd49202f4b0cc7c468da7ff2c521b85b7e4bef5252a3f17e71a92ed7  orbit-kiosk.confd
+831d70185c5f8bf63dd54801e1f503614e82589ed9513f549e835dc57f430c7270845e0c318ba39c8706c6d4ea0ad6ae74e68dc3a45ef7e11a76bffae5f48aea  orbit-kiosk-session
+7e935a4d9b39421b9dff28644d04262547582d3d99fd78acd45cc6caeec44bfed082e6f70393f9d2153e4d9e024fbf742b1f1169ff817064503f65057b935f6a  orbit-tune
+971f81b22b37fd232446a67a169eb285c6e43357c4d069a8f28e9a3e783f13d0ee9ba16c3fb2c59db19c6a5a9e066c2a94a263bb4c520f7f5fe9e2e2a37576c8  orbit-tune.initd
+b1af5cc8d20f634f0b17363ab73d838dcc0f1cf396cdf127b0d8f77b3667f6c643aa9de41f48acd146205d6bd38c76a8524f4b311c76e588b48a5b8c8812edb5  90-orbit.conf
+81350a07744e838ece4b24bd1ecf81a484a604ee4f1c82431b87e6608f8bf0a265f5edab89701bba36869f6e426579c92c7c96d08c3ad44594738351e17cf0f3  setup.html
+"

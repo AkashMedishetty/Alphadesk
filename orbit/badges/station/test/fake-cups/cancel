@@ -1,0 +1,6 @@
+#!/bin/sh
+. "$(dirname "$0")/_common.sh"
+for id in "$@"; do
+  if [ -f "$FAKE_CUPS_DIR/jobs/$id" ]; then mv "$FAKE_CUPS_DIR/jobs/$id" "$FAKE_CUPS_DIR/completed/$id"; echo "$id" >> "$FAKE_CUPS_DIR/canceled"; fi
+done
+exit 0

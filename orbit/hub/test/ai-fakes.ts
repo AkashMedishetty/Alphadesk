@@ -45,7 +45,7 @@ export function createFakeCtx(opts: { config?: Partial<Config>; now?: Date; inte
 
   const store: HubContext['store'] = {
     list(c, filter) {
-      const items = [...coll(c).values()].map(clone) as Collections[typeof c][];
+      const items = [...coll(c).values()].map(clone) as unknown as Collections[typeof c][];
       if (!filter) return items;
       return items.filter((it) =>
         Object.entries(filter).every(([k, v]) => (it as unknown as Record<string, unknown>)[k] === v),
@@ -53,7 +53,7 @@ export function createFakeCtx(opts: { config?: Partial<Config>; now?: Date; inte
     },
     get(c, id) {
       const v = coll(c).get(id);
-      return v ? (clone(v) as Collections[typeof c]) : undefined;
+      return v ? (clone(v) as unknown as Collections[typeof c]) : undefined;
     },
     put(c, item) {
       const id = (item as { id?: ID }).id ?? nextId();

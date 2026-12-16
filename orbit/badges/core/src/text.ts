@@ -150,6 +150,8 @@ export interface FitResult {
   truncated: boolean;
   /** Height of the text block (cap-top of first line to descender of last) in px. */
   blockHeight: number;
+  /** Block height ignores descenders (all-caps). */
+  capsOnly?: boolean;
 }
 
 function lineInkWidth(s: ShapedLine, optical: boolean): number {
@@ -237,6 +239,7 @@ export function fitText(text: string, face: BadgeFont, fallbacks: BadgeFont[], o
     size,
     truncated,
     blockHeight: blockHeightEm(face, lines.length, lh, caps) * size,
+    capsOnly: caps,
   });
 
   if (!text.trim()) return { lines: [], shaped: [], size: o.maxSize, truncated: false, blockHeight: 0 };
@@ -321,8 +324,9 @@ export function drawFitted(b: GrayBitmap, fit: FitResult, face: BadgeFont, o: Dr
       firstBaseline = o.y + o.height - face.descent * size - (n - 1) * lh;
       break;
     default: {
-      const capBlock = capH + (n - 1) * lh;
-      firstBaseline = o.y + (o.height - capBlock) / 2 + capH;
+      // centre the ink block: cap top → last baseline (+ descender unless all caps)
+      const block = capH + (n - 1) * lh + (fit.capsOnly ? 0 : face.descent * size);
+      firstBaseline = o.y + (o.height - block) / 2 + capH;
     }
   }
   const path = new Path(Math.max(0.1, Math.min(0.25, size / 400)));

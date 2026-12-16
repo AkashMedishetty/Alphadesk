@@ -1,0 +1,35 @@
+{
+  "name": "@orbit/badge-station",
+  "version": "1.0.0",
+  "description": "Orbit Badge Station: attendee DB, check-in, print queue (CUPS / driverless IPP / virtual), REST API, webhooks, hub link. Serves the kiosk PWA.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "bin": {
+    "orbit-station": "./bin/station.mjs"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/cli.ts start",
+    "dev": "tsx watch --disable-warning=ExperimentalWarning src/cli.ts start",
+    "station": "node --disable-warning=ExperimentalWarning src/cli.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "dependencies": {
+    "@orbit/badge-core": "file:../core"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/ws": "^8.18.2",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "ws": "^8.23.2"
+  }
+}

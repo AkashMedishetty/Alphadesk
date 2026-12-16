@@ -1,4 +1,7 @@
-import jsQR from 'jsqr';
+import jsQRmod from 'jsqr';
+
+type JsQr = (data: Uint8ClampedArray, w: number, h: number, o?: { inversionAttempts?: string }) => { data: string } | null;
+const jsQR = ((jsQRmod as unknown as { default?: JsQr }).default ?? jsQRmod) as unknown as JsQr;
 import { type GrayBitmap, grayToRgba } from '../src/bitmap.ts';
 import { loadDefaultFonts } from '../src/node/fonts.ts';
 

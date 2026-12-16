@@ -1,10 +1,11 @@
 {
   "name": "@orbit/helper",
   "version": "1.0.0",
-  "description": "",
+  "description": "Orbit desktop helper: connects macOS/Windows/Linux computers to the Orbit hub",
   "scripts": {
     "test": "vitest run",
-    "start": "tsx src/index.ts",
+    "start": "tsx src/index.ts run",
+    "orbit-helper": "tsx src/index.ts",
     "typecheck": "tsc --noEmit"
   },
   "license": "ISC",
@@ -19,5 +20,11 @@
     "tsx": "^4.23.16",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
+  },
+  "bin": {
+    "orbit-helper": "bin/orbit-helper.mjs"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

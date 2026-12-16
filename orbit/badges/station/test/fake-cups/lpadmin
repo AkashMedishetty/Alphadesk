@@ -1,0 +1,5 @@
+#!/bin/sh
+. "$(dirname "$0")/_common.sh"
+echo "$*" >> "$FAKE_CUPS_DIR/lpadmin.log"
+if [ -f "$FAKE_CUPS_DIR/lpadmin-denied" ]; then echo "lpadmin: Forbidden" >&2; exit 1; fi
+exit 0

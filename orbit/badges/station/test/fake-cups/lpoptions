@@ -1,0 +1,16 @@
+#!/bin/sh
+# fake lpoptions -p Pantum_BP2310 -l : realistic Pantum PPD options.
+. "$(dirname "$0")/_common.sh"
+case "$*" in
+  *"-p $Q"*"-l"*|*"-l"*"-p $Q"*)
+    cat <<OPTS
+PageSize/Media Size: *A4 A5 A6 B5 Letter Legal Custom.WIDTHxHEIGHT
+MediaType/Paper Type: *Plain Thick Thin Transparency Label Envelope Card
+InputSlot/Paper Source: *Auto Tray1 Manual
+Resolution/Resolution: *600dpi 1200dpi
+TonerDarkness/Toner Darkness: 1 2 *3 4 5
+TonerSave/Toner Save: *Off On
+OPTS
+    ;;
+  *) echo "lpoptions: Unknown printer or class." >&2; exit 1 ;;
+esac

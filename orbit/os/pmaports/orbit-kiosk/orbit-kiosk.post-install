@@ -1,0 +1,21 @@
+#!/bin/sh
+# Enable everything the kiosk needs at boot. Re-running is harmless.
+add() { rc-update add "$1" "$2" >/dev/null 2>&1; }
+add orbit-tune boot
+add zram-init boot
+add dbus default
+add seatd default
+add NetworkManager default
+add orbit-kiosk default
+# seat group may have been created by seatd after our pre-install ran
+addgroup orbit seat 2>/dev/null
+/usr/sbin/orbit-tune zram
+/usr/sbin/orbit-tune disable-services
+cat <<'MSG'
+*
+* orbit-kiosk installed. Set ORBIT_URL in /etc/conf.d/orbit-kiosk to your hub, then:
+*   rc-service orbit-kiosk restart       (or reboot)
+* Logs: /var/log/orbit-kiosk.log
+*
+MSG
+exit 0

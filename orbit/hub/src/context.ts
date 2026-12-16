@@ -113,6 +113,11 @@ export interface IntegrationRegistry {
     enabled: boolean;
     /** Sends immediately — ONLY called by the approval executor. */
     send(to: string, text: string): Promise<{ messageId: string }>;
+    /**
+     * Sends an approved message template (works outside the 24-hour customer-service window).
+     * `params` fill the body placeholders {{1}}, {{2}}… in order. ONLY called by approval executors.
+     */
+    sendTemplate?(to: string, templateName: string, lang: string, params?: string[]): Promise<{ messageId: string }>;
   };
   email?: {
     enabled: boolean;
@@ -148,4 +153,10 @@ export type CreateIntegrations = (ctx: HubContext) => {
   routes: (app: import('fastify').FastifyInstance) => Promise<void>;
   start(): Promise<void>;
   stop(): Promise<void>;
+  /**
+   * Sets the hook called with the id of every new inbound InboxMessage (WhatsApp webhook, Gmail poller).
+   * Integrations are created before the orchestrator, so boot must wire it afterwards:
+   * `integ.onInbound?.((id) => void orchestrator.triage(id).catch(log))`.
+   */
+  onInbound?: (cb: (messageId: ID) => void) => void;
 };

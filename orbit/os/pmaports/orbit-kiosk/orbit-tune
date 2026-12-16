@@ -1,0 +1,86 @@
+#!/bin/sh
+# orbit-tune — performance settings for a single-purpose Orbit kiosk on a low-end device.
+#   orbit-tune boot              apply runtime settings (CPU governor); run by the orbit-tune service
+#   orbit-tune disable-services  disable services listed in ORBIT_DISABLE_SERVICES (run once at install)
+#   orbit-tune zram              configure zram-init for a 1 GiB zstd swap if nothing is configured yet
+#   orbit-tune report            print governor, swap, memory and the biggest processes
+set -u
+
+CONF=/etc/conf.d/orbit-kiosk
+# shellcheck source=/dev/null
+[ -r "$CONF" ] && . "$CONF"
+: "${ORBIT_GOVERNOR:=schedutil}"
+: "${ORBIT_DISABLE_SERVICES:=}"
+
+log() { printf 'orbit-tune: %s\n' "$*"; }
+
+set_governor() {
+	found=0
+	for pol in /sys/devices/system/cpu/cpufreq/policy*; do
+		[ -w "$pol/scaling_governor" ] || continue
+		found=1
+		avail="$(cat "$pol/scaling_available_governors" 2>/dev/null)"
+		chosen=""
+		for g in "$ORBIT_GOVERNOR" schedutil ondemand interactive; do
+			case " $avail " in *" $g "*) chosen="$g"; break ;; esac
+		done
+		if [ -n "$chosen" ]; then
+			echo "$chosen" >"$pol/scaling_governor" && log "$(basename "$pol"): governor $chosen"
+		else
+			log "$(basename "$pol"): none of $ORBIT_GOVERNOR/schedutil/ondemand available ($avail)"
+		fi
+	done
+	[ "$found" -eq 1 ] || log "no cpufreq policies (kernel without cpufreq for this SoC?)"
+}
+
+disable_services() {
+	for svc in $ORBIT_DISABLE_SERVICES; do
+		[ -e "/etc/init.d/$svc" ] || continue
+		for lvl in default boot; do
+			if rc-update show "$lvl" 2>/dev/null | grep -qw "$svc"; then
+				rc-update del "$svc" "$lvl" >/dev/null && log "disabled $svc ($lvl)"
+			fi
+		done
+	done
+}
+
+# zram-init reads /etc/conf.d/zram-init (owned by the zram-init package). We only append our block
+# when no zram device is configured there yet, so a user's or postmarketOS's own config wins.
+configure_zram() {
+	f=/etc/conf.d/zram-init
+	if [ -f "$f" ] && grep -Eq '^[[:space:]]*type0=' "$f"; then
+		log "zram-init already configured in $f; leaving it alone"
+		return 0
+	fi
+	cat >>"$f" <<'ZRAM'
+
+# --- added by orbit-kiosk: 1 GiB compressed swap in RAM (zstd ~3:1 on typical web content) ---
+load_on_start=yes
+unload_on_stop=yes
+num_devices=1
+type0=swap
+flag0=
+size0=1024
+maxs0=1
+algo0=zstd
+labl0=orbit_zram
+# --- end orbit-kiosk ---
+ZRAM
+	log "configured 1 GiB zstd zram swap in $f"
+}
+
+report() {
+	echo "== governor"; cat /sys/devices/system/cpu/cpufreq/policy*/scaling_governor 2>/dev/null
+	echo "== swap"; cat /proc/swaps
+	echo "== memory (MiB)"; free -m
+	echo "== sysctl"; sysctl vm.swappiness vm.page-cluster vm.vfs_cache_pressure 2>/dev/null
+	echo "== top RSS (KiB)"; ps -o rss,comm 2>/dev/null | sort -rn | head -12
+}
+
+case "${1:-boot}" in
+boot) set_governor ;;
+disable-services) disable_services ;;
+zram) configure_zram ;;
+report) report ;;
+*) echo "usage: orbit-tune boot|disable-services|zram|report" >&2; exit 2 ;;
+esac

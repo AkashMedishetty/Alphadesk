@@ -1,0 +1,12 @@
+#!/bin/sh
+# Create the unprivileged kiosk user (no password, no login shell).
+addgroup -S orbit 2>/dev/null
+adduser -S -D -H -h /var/lib/orbit -s /sbin/nologin -G orbit -g "Orbit kiosk" orbit 2>/dev/null
+# Access to GPU, input, sound and the seat. Groups that do not exist yet are skipped.
+for g in video input audio seat render plugdev netdev; do
+	addgroup orbit "$g" 2>/dev/null
+done
+mkdir -p /var/lib/orbit
+chown orbit:orbit /var/lib/orbit
+chmod 0750 /var/lib/orbit
+exit 0

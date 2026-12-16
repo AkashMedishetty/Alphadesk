@@ -1,0 +1,36 @@
+#!/sbin/openrc-run
+# shellcheck shell=sh
+# Orbit kiosk: runs the Orbit client full-screen as the unprivileged user from
+# /etc/conf.d/orbit-kiosk. This service IS the autologin: there is no getty/display manager;
+# seatd hands the GPU and input devices to the session. supervise-daemon is the watchdog that
+# respawns the session whenever cage/cog exits or crashes.
+
+name="Orbit kiosk"
+description="Orbit client full-screen (cage Wayland kiosk + cog / WPE WebKit)"
+
+supervisor="supervise-daemon"
+command="/usr/libexec/orbit-kiosk/session"
+command_user="${ORBIT_USER:-orbit}"
+output_log="/var/log/orbit-kiosk.log"
+error_log="/var/log/orbit-kiosk.log"
+: "${respawn_delay:=3}"
+: "${respawn_period:=120}"
+: "${respawn_max:=0}"
+
+depend() {
+	need localmount seatd
+	want dbus NetworkManager zram-init orbit-tune
+	after NetworkManager firstboot bootmisc
+}
+
+start_pre() {
+	_uid="$(id -u "$command_user" 2>/dev/null)" || {
+		eerror "User '$command_user' does not exist (reinstall orbit-kiosk)"
+		return 1
+	}
+	_rt="/run/user/$_uid"
+	checkpath -d -m 0700 -o "$command_user:$command_user" "$_rt" || return 1
+	checkpath -f -m 0640 -o "$command_user:$command_user" "$output_log" || return 1
+	# supervise-daemon does not inherit our environment; pass what the session needs explicitly.
+	supervise_daemon_args="--env XDG_RUNTIME_DIR=$_rt --env HOME=$(getent passwd "$command_user" | cut -d: -f6) --env LANG=${LANG:-C.UTF-8}"
+}

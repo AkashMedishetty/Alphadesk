@@ -1,0 +1,8 @@
+#!/bin/sh
+# Upgrades only make sure the services are still enabled; they never touch zram or other
+# services again (respect changes the owner made after install).
+for s in "orbit-tune boot" "zram-init boot" "dbus default" "seatd default" "NetworkManager default" "orbit-kiosk default"; do
+	# shellcheck disable=SC2086
+	rc-update add $s >/dev/null 2>&1
+done
+exit 0
