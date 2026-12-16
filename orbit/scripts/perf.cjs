@@ -60,6 +60,7 @@ const INIT = () => {
 };
 
 async function measure(browser, viewport) {
+  const log = (m) => process.stderr.write(`[${viewport.width}x${viewport.height}] ${m}\n`);
   const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: true });
   await ctx.addInitScript(INIT);
   await ctx.addInitScript((t) => {
@@ -74,6 +75,7 @@ async function measure(browser, viewport) {
   await page.waitForTimeout(1500); // snapshot persisted + idle preloads done
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: RATE });
 
+  log('loaded');
   // (e) reload: first render from cached snapshot (before/independent of the WS).
   const reloads = [];
   for (let i = 0; i < 3; i++) {
@@ -88,6 +90,7 @@ async function measure(browser, viewport) {
     await page.waitForTimeout(800);
   }
 
+  log('reloads ' + JSON.stringify(reloads));
   // (c) route switches Now → Events → Inbox (hash change → heading rendered → next frame).
   const routes = [];
   for (let i = 0; i < 3; i++) {
@@ -113,6 +116,7 @@ async function measure(browser, viewport) {
     }
   }
 
+  log('routes ' + JSON.stringify(routes));
   // (a) command submit → optimistic card, (b) POST ack measured via Resource Timing in the page.
   const submits = [];
   const acks = [];

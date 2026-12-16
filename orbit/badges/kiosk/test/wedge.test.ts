@@ -1,18 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WedgeDetector, codeFromScan, isTextTarget } from '../src/lib/wedge.ts';
 
-function feed(d: WedgeDetector, text: string, gap: number, start = 0, target?: unknown) {
-  let t = start;
-  const clock = { now: () => t };
-  const consumed: boolean[] = [];
-  for (const ch of text) {
-    consumed.push(d.handle({ key: ch === '\n' ? 'Enter' : ch, target }));
-    t += gap;
-    clock.now();
-  }
-  return consumed;
-}
-
 describe('WedgeDetector', () => {
   it('emits a fast burst ending in Enter', () => {
     let t = 0;
@@ -93,7 +81,6 @@ describe('WedgeDetector', () => {
     expect(isTextTarget({ tagName: 'BUTTON' })).toBe(false);
     expect(isTextTarget(null)).toBe(false);
   });
-  void feed;
 });
 
 describe('codeFromScan', () => {
