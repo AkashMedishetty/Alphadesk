@@ -13,12 +13,15 @@
   let runner: BatchRunner | null = null;
   let prog = $state<BatchProgress | null>(null);
 
-  const allCats = $derived([...new Set([...app.settings.categories, ...Object.keys(app.stats.byCategory)])]);
+  const allCats = $derived(app.eventCategories());
 
   const selection = $derived.by(() => {
     void app.dataVersion;
     let list = app.allAttendees().filter((a) => !a.pending);
-    if (cats.length) list = list.filter((a) => cats.includes(a.category ?? ''));
+    if (cats.length) {
+      const want = new Set(cats.map((c) => c.toLowerCase()));
+      list = list.filter((a) => want.has((a.category ?? '').toLowerCase()));
+    }
     if (only === 'notPrinted') list = list.filter((a) => a.printedCount === 0);
     return list.sort((a, b) => (a.last + a.first).localeCompare(b.last + b.first));
   });

@@ -252,11 +252,17 @@ try {
     await page.click('text=Tap to check in');
     await page.waitForSelector('[data-testid="search-input"]');
     const input = page.locator('[data-testid="search-input"]');
-    await input.fill(query.slice(0, -1));
+    // time the last three keystrokes (results narrow as you type), report the median
+    await input.fill(query.slice(0, -3));
     await page.waitForTimeout(300);
-    await page.evaluate(ARM, { selector: `[data-testid="results"] .result`, event: 'keydown' });
-    await input.press(query.slice(-1));
-    const ms = await page.evaluate(READ);
+    const times = [];
+    for (const ch of query.slice(-3)) {
+      await page.evaluate(ARM, { selector: `[data-testid="results"] .result`, event: 'keydown' });
+      await input.press(ch);
+      times.push(await page.evaluate(READ));
+      await page.waitForTimeout(150);
+    }
+    const ms = times.sort((a, b) => a - b)[1];
     await page.waitForSelector(`[data-testid="results"] .result:has-text("${name}")`);
     await page.locator(`[data-testid="results"] .result:has-text("${name}")`).first().click();
     await page.waitForSelector('[data-testid="print"]');
@@ -271,7 +277,11 @@ try {
     await page.click('[data-testid="print"]');
     const toScreen = await page.evaluate(READ);
     const resp = await acceptP;
-    const accepted = Date.now() - t0;
+    // in-page: click event timestamp → /api/print response fully received (Resource Timing)
+    const accepted = await page.evaluate(() => {
+      const e = performance.getEntriesByType('resource').filter((x) => x.name.endsWith('/api/print')).at(-1);
+      return e ? Math.round(e.responseEnd - window.__perfT) : NaN;
+    });
     return { toScreen, accepted, status: resp.status(), t0 };
   }
 
@@ -394,7 +404,7 @@ try {
     return `URF page ${job.pages[0].width}x${job.pages[0].height}, QR → ORB-1002; printer switched back to PWG`;
   });
 
-  await step('out of paper: kiosk shows a clear error; after loading paper "Try again" prints', async () => {
+  await step('out of paper: kiosk shows a clear error; after loading paper "Retry" prints', async () => {
     printer.setMediaEmpty(true);
     await api('POST', `/api/printers/${ippPrinterId}/refresh`, { token: staff });
     const home = page.locator('button:has-text("Done"), button:has-text("Start over"), button:has-text("Finish")');
@@ -410,7 +420,7 @@ try {
     assert(printer.jobs.length === before, 'a job was sent while out of paper');
     printer.setMediaEmpty(false);
     await api('POST', `/api/printers/${ippPrinterId}/refresh`, { token: staff });
-    await page.click('button:has-text("Try again")');
+    await page.click('main.printing button:has-text("Retry")');
     await waitUntil(() => printer.jobs.length > before && printer.jobs.at(-1).state === 9, 'job after paper reload', 30000, 20);
     const codes = qrCodes(printer.jobs.at(-1).pages[0]);
     assert(codes.includes('ORB-1022'), `QR ${JSON.stringify(codes)}`);
@@ -495,9 +505,80 @@ try {
     return `Pantum job decoded: ${dec.pages.length} page, paperCode 0x${dec.pages[0].paperCode.toString(16)}, density ${dec.density}`;
   });
 
+  await step('kiosk usb-direct path: tablet drives a (mocked WebUSB) BP2310 itself — 600 dpi Pantum job, QR = code', async () => {
+    // A fake Pantum on navigator.usb (vendor 0x232b, printer class), already permitted for this origin,
+    // so the kiosk re-opens it silently like a tablet that was set up once.
+    await ctx.addInitScript(() => {
+      const ID = 'MFG:Pantum;CMD:GDI;MDL:BP2310 series;CLS:PRINTER;DES:Pantum BP2310 series;';
+      const chunks = [];
+      window.__usbChunks = chunks;
+      const dev = {
+        vendorId: 0x232b, productId: 0x0012, opened: false, configuration: null,
+        configurations: [{ configurationValue: 1, interfaces: [{ interfaceNumber: 0, alternates: [{ alternateSetting: 0, interfaceClass: 7, interfaceSubclass: 1, interfaceProtocol: 2,
+          endpoints: [{ endpointNumber: 1, direction: 'out', type: 'bulk', packetSize: 512 }, { endpointNumber: 2, direction: 'in', type: 'bulk', packetSize: 512 }] }] }] }],
+        async open() { this.opened = true; },
+        async close() { this.opened = false; },
+        async selectConfiguration() { this.configuration = this.configurations[0]; },
+        async claimInterface() {}, async releaseInterface() {}, async selectAlternateInterface() {}, async clearHalt() {},
+        async controlTransferIn(setup) {
+          if (setup.request === 0) {
+            const body = new TextEncoder().encode(ID);
+            const b = new Uint8Array(body.length + 2);
+            b[0] = (b.length >> 8) & 0xff; b[1] = b.length & 0xff; b.set(body, 2);
+            return { status: 'ok', data: new DataView(b.buffer) };
+          }
+          return { status: 'ok', data: new DataView(new Uint8Array([0x18]).buffer) };
+        },
+        async transferOut(_ep, data) {
+          const u8 = data instanceof Uint8Array ? data : new Uint8Array(data.buffer ?? data);
+          chunks.push(u8.slice());
+          return { status: 'ok', bytesWritten: u8.byteLength };
+        },
+      };
+      const usb = new EventTarget();
+      usb.getDevices = async () => [dev];
+      usb.requestDevice = async () => dev;
+      Object.defineProperty(navigator, 'usb', { value: usb, configurable: true });
+      try { localStorage.setItem('orbit.kiosk.printPath', 'usb-direct'); } catch {}
+    });
+    await page.reload();
+    await page.waitForSelector('main.attract', { timeout: 30000 });
+    await searchAndOpen('tanaka', 'Hiroshi');
+    await page.waitForSelector('.paper.ready', { timeout: 20000 }).catch(() => undefined);
+    const t0 = Date.now();
+    await page.click('[data-testid="print"]');
+    await page.waitForSelector('main.success, .success', { timeout: 60000 });
+    results.timings.kioskUsbDirectTapToWrittenMs = Date.now() - t0;
+    const b64 = await page.evaluate(() => {
+      const all = window.__usbChunks;
+      const n = all.reduce((a, c) => a + c.length, 0);
+      const out = new Uint8Array(n);
+      let o = 0;
+      for (const c of all) { out.set(c, o); o += c.length; }
+      let s = '';
+      for (let i = 0; i < out.length; i += 0x8000) s += String.fromCharCode(...out.subarray(i, i + 0x8000));
+      return btoa(s);
+    });
+    const bytes = new Uint8Array(Buffer.from(b64, 'base64'));
+    assert(bytes.length > 1000, `only ${bytes.length} bytes written over WebUSB`);
+    const dec = decodePantumJob(bytes);
+    assert(dec.pages.length === 1 && dec.unknownBytes === 0, `decoded ${dec.pages.length} pages, ${dec.unknownBytes} unknown bytes`);
+    const pb = dec.pages[0].bitmap;
+    const gray = { width: pb.width, height: pb.height, data: new Uint8Array(pb.width * pb.height) };
+    for (let y = 0; y < pb.height; y++) for (let x = 0; x < pb.width; x++) gray.data[y * pb.width + x] = pb.data[y * pb.stride + (x >> 3)] & (0x80 >> (x & 7)) ? 0 : 255;
+    const small = scaleBitmap(gray, Math.round(gray.width / 3), Math.round(gray.height / 3));
+    const codes = qrCodes(small);
+    assert(codes.includes('ORB-1004'), `QR from the Pantum raster: ${JSON.stringify(codes)}`);
+    writeFileSync(join(DOCS, 'printed-a6-usb-direct.png'), encodePng(scaleBitmap(gray, 1240, Math.round((1240 * gray.height) / gray.width)), { dpi: 300 }));
+    await page.evaluate(() => localStorage.removeItem('orbit.kiosk.printPath'));
+    return `${bytes.length} bytes over WebUSB; page ${pb.width}x${pb.height} @600 dpi, paperCode 0x${dec.pages[0].paperCode.toString(16)}, QR → ORB-1004`;
+  });
+
   await step('no page errors in the kiosk', async () => {
     const real = pageErrors.filter((e) => !/favicon|ERR_ABORTED/.test(e));
-    const unexpected = httpErrors.filter((e) => !/^401 GET \/api\/(state|attendees)/.test(e) && !/^409 POST \/api\/print/.test(e));
+    // 401 = before pairing, or a staff session ended while a request was in flight (the kiosk retries it
+    // with its kiosk token); anything else is an API mismatch.
+    const unexpected = httpErrors.filter((e) => !/^401 /.test(e));
     assert(real.length === 0 && unexpected.length === 0, [...real, ...unexpected].join(' | '));
     return `HTTP errors seen: ${httpErrors.join(', ') || 'none'}`;
   });

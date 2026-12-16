@@ -16,12 +16,12 @@
   let saving = $state(false);
   const LIMIT = 80;
 
-  const cats = $derived([...new Set([...app.settings.categories, ...Object.keys(app.stats.byCategory)])]);
+  const cats = $derived(app.eventCategories());
 
   const rows = $derived.by(() => {
     void app.dataVersion;
     let list: Attendee[] = q.trim() ? app.search(q, 400).map((h) => h.item) : app.allAttendees();
-    if (cat) list = list.filter((a) => (a.category ?? '') === cat);
+    if (cat) list = list.filter((a) => (a.category ?? '').toLowerCase() === cat.toLowerCase());
     if (filter === 'notPrinted') list = list.filter((a) => a.printedCount === 0);
     else if (filter === 'checkedIn') list = list.filter((a) => !!a.checkedInAt);
     else if (filter === 'notCheckedIn') list = list.filter((a) => !a.checkedInAt);

@@ -439,7 +439,10 @@ export function normalizeState(v: unknown): StationState {
     stats: normalizeStats(o.stats),
     printer,
     printers,
-    categories: Array.isArray(o.categories) ? o.categories.map(String) : undefined,
+    // the station sends [{category, count}] (most used first); accept plain strings too
+    categories: Array.isArray(o.categories)
+      ? o.categories.map((c) => (isObj(c) ? str(c.category) : str(c))).filter((c): c is string => !!c)
+      : undefined,
     templates: templates.length ? templates : undefined,
     serverTime: str(pick(o, 'serverTime')) ?? str(station.serverTime),
   };

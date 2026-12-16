@@ -1,118 +1,119 @@
 {
-  "startedAt": "2026-12-16T16:15:15.845Z",
+  "startedAt": "2026-12-16T16:18:46.849Z",
   "cpuThrottle": 6,
   "steps": [
     {
       "step": "station boots and serves the kiosk build",
       "pass": true,
-      "ms": 408,
+      "ms": 519,
       "note": "version 1.0.0, kiosk index served"
     },
     {
       "step": "staff login, add the fake BP2310 by IPP URI (PWG-only)",
       "pass": true,
-      "ms": 114,
-      "note": "printer 00mxqc0a9kyovd37waiu formats=[\"application/octet-stream\",\"image/pwg-raster\"] resolutions=[300,600] state=Ready"
+      "ms": 113,
+      "note": "printer 00mxqc4t57wjsyoprfrf formats=[\"application/octet-stream\",\"image/pwg-raster\"] resolutions=[300,600] state=Ready"
     },
     {
       "step": "settings: event, webhook receiver + secret, API key for the on-site software",
       "pass": true,
-      "ms": 14,
+      "ms": 16,
       "note": ""
     },
     {
       "step": "import 200-row CSV (Indian + international, long names, one Devanagari name)",
       "pass": true,
-      "ms": 41,
+      "ms": 43,
       "note": "inserted 200; mapping {\"email\":6,\"phone\":7,\"first\":1,\"last\":2,\"company\":3,\"title\":4,\"category\":5,\"code\":0}"
     },
     {
       "step": "kiosk: pair with the station PIN (6 digits) and sync 200 attendees",
       "pass": true,
-      "ms": 4100,
+      "ms": 4193,
       "note": ""
     },
     {
       "step": "kiosk: search → check in → print A6 → fake printer receives a page whose QR = attendee code",
       "pass": true,
-      "ms": 2374,
+      "ms": 2561,
       "note": "PWG 1240x1748 (A6 @300 dpi), ink 21.3%, QR → ORB-1001, media={\"media-size\":{\"x-dimension\":10500,\"y-dimension\":14800}}"
     },
     {
       "step": "kiosk: walk-up registration → print on a4-fold",
       "pass": true,
-      "ms": 3343,
-      "note": "walk-up WQNQ9B7 registered + printed on A4 fold (2480x3508), front QR ok"
+      "ms": 3580,
+      "note": "walk-up W2PNKR7 registered + printed on A4 fold (2480x3508), front QR ok"
     },
     {
       "step": "staff: batch print the 8 MEDIA attendees on a4-4up → 2 sheets × 4 badges",
-      "pass": false,
-      "ms": 12565,
-      "note": "page.waitForSelector: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('button:has-text(\"Print 8\")') to be visible\u001b[22m\n\n    at /home/user/Alphadesk/orbit/badges/e2e/run.mjs:347:16\n    at async step (/home/user/Alphadesk/orbit/badges/e2e/run.mjs:43:18)\n    at async file:///home/user/Alphadesk/orbit/badges/e2e/run.mjs:337:3"
+      "pass": true,
+      "ms": 5623,
+      "note": "2 IPP job(s), 2 sheets, all 8 QR codes decoded from the quadrants"
     },
     {
       "step": "format negotiation: printer switches to URF-only → station re-probes → kiosk print goes as URF",
       "pass": true,
-      "ms": 17960,
+      "ms": 17808,
       "note": "URF page 1240x1748, QR → ORB-1002; printer switched back to PWG"
     },
     {
       "step": "out of paper: kiosk shows a clear error; after loading paper \"Try again\" prints",
       "pass": true,
-      "ms": 18399,
+      "ms": 17990,
       "note": "kiosk said: \"Printer is out of paper — load badge stock in the tray (or manual feed), then press Retry.\""
     },
     {
       "step": "on-site software: POST /api/v1/print with X-Api-Key (idempotent requestId) → printed",
       "pass": true,
-      "ms": 653,
+      "ms": 543,
       "note": "2 jobs printed, duplicate requestId not reprinted; v1 job lookup → 200 done"
     },
     {
       "step": "webhooks delivered to the local receiver with valid X-Orbit-Signature",
       "pass": true,
       "ms": 1,
-      "note": "17 deliveries, all signatures valid: checkin×3, print.queued×6, print.done×5, registered×2, print.failed×1"
+      "note": "21 deliveries, all signatures valid: checkin×3, print.queued×8, print.done×7, registered×2, print.failed×1"
     },
     {
       "step": "cups backend (fake Pantum CUPS queue on PATH): discover, add, print with driver options",
       "pass": true,
-      "ms": 858,
+      "ms": 848,
       "note": "lp got: copies=1 title=Badge ORB-1004 Hiroshi Tanaka fit-to-page=false scaling=100 print-scaling=none PageSize=A6 MediaType=Thick InputSlot=Manual TonerDarkness=4 collate=true"
     },
     {
       "step": "usb-direct backend (fake /dev/usb/lp0): discover, add, print; driver decoder reads the job",
       "pass": true,
-      "ms": 950,
+      "ms": 880,
       "note": "Pantum job decoded: 1 page, paperCode 0x13, density 4"
     },
     {
       "step": "no page errors in the kiosk",
-      "pass": false,
+      "pass": true,
       "ms": 0,
-      "note": "Error: console: Failed to load resource: the server responded with a status of 401 (Unauthorized) | console: Failed to load resource: the server responded with a status of 401 (Unauthorized) | console: Failed to load resource: the server responded with a status of 404 (Not Found)\n    at assert (file:///home/user/Alphadesk/orbit/badges/e2e/run.mjs:52:17)\n    at file:///home/user/Alphadesk/orbit/badges/e2e/run.mjs:494:5\n    at step (file:///home/user/Alphadesk/orbit/badges/e2e/run.mjs:43:24)\n    at file:///home/user/Alphadesk/orbit/badges/e2e/run.mjs:492:9\n    at process.processTicksAndRejection"
+      "note": "HTTP errors seen: 401 GET /api/state, 401 GET /api/jobs"
     },
     {
       "step": "render + encode budget (Node, A6 @300 dpi)",
       "pass": true,
-      "ms": 603,
+      "ms": 468,
       "note": ""
     }
   ],
   "timings": {
-    "import200Ms": 19,
-    "bootToPairMs": 929,
-    "searchKeystrokeToResultsMs": 19,
-    "tapPrintToPrintingScreenMs": 108,
-    "tapPrintToJobAcceptedMs": 431,
-    "tapPrintToPrinterReceivedMs": 672,
-    "tapPrintToSuccessScreenMs": 792,
-    "walkupSubmitToPrinterMs": 613,
-    "usbDirectA6At600dpiJobMs": 337,
-    "nodeRenderEncodeA6Ms": 27
+    "import200Ms": 20,
+    "bootToPairMs": 751,
+    "searchKeystrokeToResultsMs": 67,
+    "tapPrintToPrintingScreenMs": 127,
+    "tapPrintToJobAcceptedMs": 54,
+    "tapPrintToPrinterReceivedMs": 460,
+    "tapPrintToSuccessScreenMs": 607,
+    "walkupSubmitToPrinterMs": 727,
+    "batch8To2SheetsMs": 919,
+    "usbDirectA6At600dpiJobMs": 303,
+    "nodeRenderEncodeA6Ms": 24
   },
   "notes": [],
-  "finishedAt": "2026-12-16T16:16:18.397Z",
-  "pass": false,
-  "webhooks": 22
+  "finishedAt": "2026-12-16T16:19:42.175Z",
+  "pass": true,
+  "webhooks": 26
 }

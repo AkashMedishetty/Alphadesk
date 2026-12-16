@@ -173,6 +173,25 @@ export class App {
   private toastSeq = 0;
   perf: Record<string, number> = {};
 
+  /**
+   * Categories for staff pickers: what the attendee data actually uses (station list, then this tablet's
+   * cache), then the configured defaults — deduplicated case-insensitively, keeping the data's spelling
+   * ("MEDIA" from a CSV wins over the default "Media").
+   */
+  eventCategories(): string[] {
+    void this.dataVersion;
+    const seen = new Map<string, string>();
+    const add = (c: string | null | undefined) => {
+      const k = c?.trim().toLowerCase();
+      if (k && !seen.has(k)) seen.set(k, c!.trim());
+    };
+    for (const c of this.stationCategories) add(c);
+    for (const a of this.allAttendees()) add(a.category);
+    for (const c of Object.keys(this.stats.byCategory)) add(c);
+    for (const c of this.settings.categories) add(c);
+    return [...seen.values()];
+  }
+
   /** Digits in the staff PIN once this tablet has seen it (PIN pads auto-submit at that length); 0 = unknown. */
   get pinLength(): number {
     if (this.mock) return 4; // demo PIN 1234
@@ -310,7 +329,7 @@ export class App {
         void this.kv.set('attendees', list);
         this.lastSync = new Date().toISOString();
         void this.kv.set('lastSync', this.lastSync);
-        void this.loadTemplate();
+        void this.loadTemplate(st.templates?.map((t) => t.id));
       }
       if (this.pendingOps > 0) void this.flushOutbox();
       return true;
@@ -326,9 +345,20 @@ export class App {
     }
   }
 
-  async loadTemplate(): Promise<void> {
+  /** @param known template ids the station reported (state), to skip asking for a design that doesn't exist. */
+  async loadTemplate(known?: string[]): Promise<void> {
     try {
       const id = 'custom';
+      if (known && !known.includes(id)) {
+        // No saved design at the station (never saved, or deleted): print the base template, not a stale cache.
+        if (this.savedTemplate) {
+          this.savedTemplate = null;
+          this.design = null;
+          void this.kv.set('template', null);
+          void this.kv.set('design', null);
+        }
+        throw new Error('no saved design');
+      }
       const t = await this.station.template(id);
       if (t?.design) {
         this.savedTemplate = t;

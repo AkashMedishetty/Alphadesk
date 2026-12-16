@@ -220,20 +220,21 @@ async function runCommand(page, text) {
   fs.mkdirSync(path.join(tmp, 'bin'));
   fs.writeFileSync(path.join(tmp, 'bin', 'notify-send'), `#!/bin/sh\nprintf '%s\\n' "$@" >> "${path.join(tmp, 'notify.log')}"\n`, { mode: 0o755 });
 
-  await attempt('helper pair (code read from the hub notice)', async () => {
-    const before = Date.now();
+  await attempt('helper pair (code shown only on the owner device)', async () => {
     const pair = spawn(process.execPath, ['bin/orbit-helper.mjs', 'pair', '--hub', BASE, '--name', 'E2E Linux box'], { cwd: helperDir, env: helperEnv, stdio: ['pipe', 'pipe', 'pipe'] });
     let out = '';
     pair.stdout.on('data', (d) => (out += d));
     pair.stderr.on('data', (d) => (out += d));
     await until(() => /Pairing code/i.test(out), 15000);
-    const notice = await until(async () => {
-      const { json } = await api('GET', '/notices?limit=50');
-      return json.find((n) => /pair/i.test(n.title + ' ' + (n.body || '')) && Date.parse(n.createdAt) >= before - 1000 && /\d{3}\s?\d{3}/.test(n.title + ' ' + (n.body || '')));
-    });
-    assert(notice, 'no pairing notice: ' + out);
-    // Code is also shown in the Devices → Pair sheet of the paired tablet.
-    const code = (notice.title + ' ' + (notice.body || '')).match(/(\d{3})\s?(\d{3})/).slice(1).join('');
+    // The code is never stored in /api/notices (viewers could read it): it reaches owner devices only,
+    // as a live notice — here the owner page's toast.
+    const { json: shared } = await api('GET', '/notices?limit=50');
+    assert(!shared.some((n) => /Pairing code/i.test(n.title)), 'pairing code leaked into shared notices');
+    const shown = await page.waitForFunction(() => {
+      const m = document.body.textContent.match(/Pairing code:\s*(\d{3})\s?(\d{3})/);
+      return m ? m[1] + m[2] : null;
+    }, null, { timeout: 10000 });
+    const code = await shown.jsonValue();
     pair.stdin.write(code + '\n');
     const code_ = await new Promise((r) => pair.on('exit', r));
     assert(code_ === 0, 'pair exited ' + code_ + ': ' + out);

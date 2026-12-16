@@ -46,9 +46,9 @@
 
       {#if flow.error}
         <p class="msg">{flow.error}</p>
-        <p class="muted">Nothing to worry about — you’re checked in. Try again, or a staff member will help.</p>
+        <p class="muted">Nothing to worry about — you’re checked in. Press Retry once it’s fixed, or a staff member will help.</p>
         <div class="row">
-          <button class="btn xl primary" onclick={() => app.retryFlow()}><Icon name="sync" /> Try again</button>
+          <button class="btn xl primary" onclick={() => app.retryFlow()}><Icon name="sync" /> Retry</button>
           <button class="btn xl" onclick={() => app.home()}>I’ll ask staff</button>
         </div>
       {:else if flow.via === 'dialog'}

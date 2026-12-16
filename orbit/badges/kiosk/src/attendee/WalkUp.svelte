@@ -5,7 +5,13 @@
   import BadgePreview from '../components/BadgePreview.svelte';
   import type { DesignOptions } from '../lib/types.ts';
 
-  const cats = $derived(app.settings.walkupCategories.length ? app.settings.walkupCategories : ['Delegate']);
+  // Use the event data's spelling of each category (a CSV's "DELEGATE" rather than the default "Delegate"),
+  // so walk-ups count and filter together with the imported attendees.
+  const cats = $derived.by(() => {
+    const known = new Map(app.eventCategories().map((c) => [c.toLowerCase(), c]));
+    const list = app.settings.walkupCategories.length ? app.settings.walkupCategories : ['Delegate'];
+    return list.map((c) => known.get(c.toLowerCase()) ?? c);
+  });
   let f = $state({ first: '', last: '', company: '', title: '', email: '', phone: '', category: '' });
   let busy = $state(false);
   let touched = $state(false);

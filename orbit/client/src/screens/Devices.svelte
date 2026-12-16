@@ -41,7 +41,9 @@
     e.preventDefault();
     if (!prompt || !value.trim()) return;
     const { device, action, field } = prompt;
-    const args: Record<string, unknown> = field === 'text' ? { text: value.trim(), title: 'Orbit' } : { [field]: value.trim() };
+    // Exactly the shape the hub accepts per action (it rejects unknown keys).
+    const v = value.trim();
+    const args: Record<string, unknown> = action === 'notify' ? { title: 'Orbit', body: v } : { [field]: v };
     prompt = null;
     await deviceAction(device, action, args);
   }
