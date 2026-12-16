@@ -120,9 +120,20 @@ station** by default, with direct calls as an option when both are on the same n
    exponential retry; receivers dedupe by `id`.
 5. **Deep links** for their staff screens: `http://<station>:7300/#/staff/attendee/<code>` and
    `#/print?code=<code>&template=<id>` (staff PIN still required).
-6. **Deliverables in `badges/integration/`** (built after the station API is final): `openapi.yaml` (station v1 API +
-   the two endpoints THEY implement + webhook payloads), a zero-dependency TypeScript client, webhook-verification
-   snippets in Node, Python, PHP and C#, a reference "mock on-site software" server implementing the pull contract
+6. **The agency's software is Node + React**, so integration ships as drop-in packages, Node/React first:
+   - `@orbit/badge-client` — zero-dependency TypeScript client for the station v1 API (works in Node and the browser).
+   - `@orbit/badge-node` — for their Node backend: Express **and** Fastify middleware that verifies + parses webhooks
+     (`orbitWebhook({secret, onEvent})` with replay protection and dedupe hook), and route helpers that implement the two
+     pull endpoints from their own data source (`orbitAttendeesHandler(async ({updatedSince, cursor, limit}) => …)`,
+     `orbitPrintRequestsHandler(...)`), with typed payloads.
+   - `@orbit/badge-react` — React components/hooks for their staff UI: `<PrintBadgeButton code=… />` (queues a print via
+     their backend → print-requests pull, or direct to a LAN station; shows queued/printing/done/failed live),
+     `<BadgePreview attendee template />` (renders with the same badge-core renderer → identical to the printout),
+     `useStationStatus()` (printer online/toner/queue). Built as a small library (Vite library mode), React as a peer dependency.
+   Python/PHP/C# webhook snippets are secondary (docs only).
+7. **Deliverables in `badges/integration/`** (built after the station API is final): `openapi.yaml` (station v1 API +
+   the two endpoints THEY implement + webhook payloads), the three packages above, webhook-verification
+   snippets for other languages, a reference "mock on-site software" server implementing the pull contract
    (used by the station's end-to-end tests), and `INTEGRATION.md` — a step-by-step guide written for their developers.
 
 Station settings for this: `sourceUrl`, `sourceToken`, `pullIntervalS`, `printRequestsPull` (on/off), `webhookUrl`,

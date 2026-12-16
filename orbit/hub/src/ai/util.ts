@@ -134,3 +134,23 @@ export function toStrictJsonSchema(schema: z.ZodType): { type: 'object'; [k: str
   const clean = sanitize(raw) as { type: 'object'; [k: string]: unknown };
   return clean;
 }
+
+const GENERIC = new Set(['wedding', 'event', 'party', 'day', 'night', 'dinner', 'lunch', 'the', 'and', 'with']);
+
+/** The event a free-form sentence mentions ("…guest arrival for the sangeet"), by distinctive title/client words. */
+export function findEventMention(events: AgencyEvent[], text: string): AgencyEvent | undefined {
+  const words = new Set(tokens(text));
+  let best: AgencyEvent | undefined;
+  let bestHits = 0;
+  for (const e of events) {
+    if (e.status === 'done' || e.status === 'cancelled') continue;
+    const keys = new Set(tokens(`${e.title} ${e.client}`).filter((t) => t.length >= 4 && !GENERIC.has(t)));
+    let hits = 0;
+    for (const k of keys) if (words.has(k)) hits++;
+    if (hits > bestHits || (hits === bestHits && hits > 0 && best && Date.parse(e.startsAt) < Date.parse(best.startsAt))) {
+      best = e;
+      bestHits = hits;
+    }
+  }
+  return bestHits > 0 ? best : undefined;
+}

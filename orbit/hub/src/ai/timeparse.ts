@@ -123,7 +123,10 @@ export function parseWhen(input: string, now: Date, tz: string): ParsedWhen | nu
   {
     const re = /\b(?:on\s+)?(the\s+day\s+after\s+tomorrow|day\s+after\s+tomorrow|today|tonight|tomorrow|tmrw|tmr)\b/gi;
     for (let m = re.exec(input); m; m = re.exec(input)) {
-      if (!free(m)) continue;
+      if (!free(m)) {
+          re.lastIndex = m.index + 1;
+          continue;
+        }
       const w = m[1].toLowerCase();
       if (w.includes('after')) dayOffset = 2;
       else if (w === 'today') dayOffset = 0;
@@ -138,7 +141,10 @@ export function parseWhen(input: string, now: Date, tz: string): ParsedWhen | nu
   if (dayOffset === undefined && repeatWeekday === undefined) {
     const re = /\b(?:(next|this|on|coming)\s+)?(sunday|monday|tuesday|wednesday|thursday|friday|saturday|sun|mon|tues?|wed|thu(?:rs?)?|fri|sat)\b/gi;
     for (let m = re.exec(input); m; m = re.exec(input)) {
-      if (!free(m)) continue;
+      if (!free(m)) {
+          re.lastIndex = m.index + 1;
+          continue;
+        }
       const isAbbr = WEEKDAY_FULL.indexOf(m[2].toLowerCase()) < 0;
       if (isAbbr && !m[1]) continue; // "sat"/"sun" alone are too ambiguous
       weekday = weekdayIndex(m[2]);
@@ -181,7 +187,10 @@ export function parseWhen(input: string, now: Date, tz: string): ParsedWhen | nu
     for (const [re, conv] of patterns) {
       re.lastIndex = 0;
       for (let m = re.exec(input); m; m = re.exec(input)) {
-        if (!free(m)) continue;
+        if (!free(m)) {
+          re.lastIndex = m.index + 1;
+          continue;
+        }
         const t = conv(m);
         if (!t) continue;
         time = t;
@@ -194,7 +203,10 @@ export function parseWhen(input: string, now: Date, tz: string): ParsedWhen | nu
   if (!time) {
     const re = /\b(?:in\s+the\s+|this\s+|tomorrow\s+)?(morning|afternoon|evening|night)\b/gi;
     for (let m = re.exec(input); m; m = re.exec(input)) {
-      if (!free(m)) continue;
+      if (!free(m)) {
+          re.lastIndex = m.index + 1;
+          continue;
+        }
       partHour = PART_OF_DAY[m[1].toLowerCase()];
       if (/^tomorrow/i.test(m[0].trim()) && dayOffset === undefined) dayOffset = 1;
       take(m);

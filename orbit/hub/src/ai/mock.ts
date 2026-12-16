@@ -7,7 +7,7 @@ import type { AgencyEvent, Command, ID, Vendor } from '../../../shared/protocol.
 import type { HubContext } from '../context.ts';
 import { buildOverview, executeTool, type ToolEnv } from './tools.ts';
 import { formatWhen, parseWhen } from './timeparse.ts';
-import { EMAIL_RE, PHONE_RE, findEvent, findVendor, sleep, truncate } from './util.ts';
+import { EMAIL_RE, PHONE_RE, findEvent, findEventMention, findVendor, sleep, truncate } from './util.ts';
 
 export type Intent =
   | { kind: 'reminder'; body: string }
@@ -15,7 +15,7 @@ export type Intent =
   | { kind: 'event_status'; query: string }
   | { kind: 'vendor_late'; vendor: string; event?: string; minutes?: number }
   | { kind: 'whatsapp'; to: string; body?: string; connector?: string }
-  | { kind: 'email'; to: string; body: string }
+  | { kind: 'email'; to: string; body: string; connector?: string }
   | { kind: 'session'; text: string }
   | { kind: 'help' };
 
@@ -29,8 +29,8 @@ export function routeIntent(raw: string): Intent {
   if (remind) return { kind: 'reminder', body: remind[1].replace(/^(?:to|that|about)\s+/i, '') };
 
   const email =
-    /^(?:draft|send|write|compose)?\s*(?:an?\s+)?e-?mail\s+(?:to\s+)?(.+?)(?:\s*[:–—]\s*|\s*,\s*|\s+(?:about|re|regarding|saying|asking|telling|that)\s+)(.+)$/i.exec(text);
-  if (email) return { kind: 'email', to: email[1].trim(), body: email[2].trim() };
+    /^(?:draft|send|write|compose)?\s*(?:an?\s+)?e-?mail\s+(?:to\s+)?(.+?)(?:\s*[:–—]\s*|\s*,\s*|\s+(about|re|regarding|saying|asking|telling|that)\s+)(.+)$/i.exec(text);
+  if (email) return { kind: 'email', to: email[1].trim(), connector: email[2]?.toLowerCase(), body: email[3].trim() };
 
   const wa =
     /^(?:draft|send|write)\s+(?:an?\s+)?(?:whats\s?app|wa|message|msg|text)(?:\s+message)?\s+to\s+(.+?)(?:\s*[:–—]\s*|\s*,\s*|\s+(saying|that says|that|to say|asking|telling|about|re)\s+)(.+)$/i.exec(text) ??
@@ -86,10 +86,16 @@ function sentence(s: string): string {
   return /[.!?]$/.test(c) ? c : c + '.';
 }
 
-function firstName(name: string): string {
-  const w = name.replace(/^(?:dj|mr|mrs|ms|dr)\.?\s+/i, '').split(/\s+/)[0] ?? name;
-  return /^dj$/i.test(name.split(/\s+/)[0] ?? '') ? name : w;
+/** How to greet a vendor: "Anaya" for "Frames by Anaya", "DJ Kabir", "Spice Route Caterers team". */
+export function greetingName(name: string): string {
+  const by = /\bby\s+(\S+)/i.exec(name);
+  if (by) return by[1];
+  const words = name.trim().split(/\s+/);
+  if (/^(dj|mr|mrs|ms|dr)\.?$/i.test(words[0] ?? '')) return words.slice(0, 2).join(' ');
+  return words.length > 1 ? `${name.trim()} team` : name.trim();
 }
+
+const firstName = greetingName;
 
 function localTime(ctx: HubContext, isoDate: string): string {
   return formatWhen(new Date(isoDate), ctx.now(), ctx.config.timezone);
@@ -222,7 +228,7 @@ async function doVendorLate(r: Runner, intent: Extract<Intent, { kind: 'vendor_l
   }
   const where = event ? ` at ${event.title}${event.venue ? ` (${event.venue.split(',')[0]})` : ''}` : '';
   const text =
-    `Hi ${firstName(vendor.name)}, this is the Orbit events team${where}. ` +
+    `Hi ${firstName(vendor.name)}, this is the events team${where}. ` +
     `We understand you're running${mins ? ` about ${mins} minutes` : ''} late — no worries, these things happen. ` +
     `Could you please share your exact ETA so we can adjust the run-sheet? Let us know if you need anything at the venue. Thank you!`;
   const wa = await r.call<{ approvalId: string }>('request_whatsapp', { vendorId: vendor.id, text, ...(event ? { eventId: event.id } : {}) });
@@ -260,7 +266,14 @@ async function doEmail(r: Runner, intent: Extract<Intent, { kind: 'email' }>): P
   const name = vendor?.name ?? intent.to;
   const topic = intent.body.replace(/[.!?]+$/, '');
   const subject = truncate(topic[0].toUpperCase() + topic.slice(1), 70);
-  const body = `Hi ${isEmail ? 'there' : firstName(name)},\n\n${sentence(intent.body)}\n\nCould you please get back to us at your earliest convenience?\n\nBest regards`;
+  const c = intent.connector;
+  const main =
+    c === 'about' || c === 're' || c === 'regarding'
+      ? `We wanted to touch base regarding ${topic}. Could you please share the details and confirm at your earliest convenience?`
+      : c === 'asking'
+        ? `Could you please ${topic.replace(/^(?:them|him|her)\s+(?:to\s+)?/i, '')}? Please let us know at your earliest convenience.`
+        : `${sentence(intent.body)}\n\nCould you please get back to us at your earliest convenience?`;
+  const body = `Hi ${isEmail ? 'there' : firstName(name)},\n\n${main}\n\nBest regards`;
   const res = await r.call('request_email', { to: vendor ? vendor.id : intent.to, subject, body });
   if (!res.ok) return `I couldn't draft that email: ${res.error}`;
   return `Drafted an email to **${name}** — "${subject}". It's waiting for your approval.`;
@@ -277,7 +290,7 @@ function sessionTitle(text: string): string {
 async function doSession(r: Runner, text: string): Promise<string> {
   const { ctx } = r.env;
   const title = sessionTitle(text);
-  const ev = findEvent(ctx.store.list('events'), text, 0.6);
+  const ev = findEventMention(ctx.store.list('events'), text);
   const goal = ev
     ? `${text}\n\nContext: event "${ev.title}" for ${ev.client} at ${ev.venue ?? 'TBD'}, starts ${ev.startsAt}. Open issues: ${ev.issues.join('; ') || 'none'}.`
     : text;
