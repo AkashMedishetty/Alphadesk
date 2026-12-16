@@ -36,7 +36,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export function createDemo(host: DemoHost) {
   const now = Date.now();
   const q = 15 * 60000;
-  const base = Math.round(now / q) * q;
+  const base = Math.floor(now / q) * q;
   const at = (min: number) => new Date(base + min * 60000).toISOString();
   const day = (d: number, h: number, m = 0) => {
     const x = new Date(now);

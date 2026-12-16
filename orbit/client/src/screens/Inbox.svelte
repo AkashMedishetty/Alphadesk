@@ -2,7 +2,7 @@
   import { store } from '../lib/store.svelte.ts';
   import { router } from '../lib/router.svelte.ts';
   import { groupThreads, type Thread } from '../lib/derive.ts';
-  import { CHANNEL_ICON, TRIAGE_LABEL, TRIAGE_TONE } from '../lib/labels.ts';
+  import { CHANNEL_ICON, CHANNEL_LABEL, TRIAGE_LABEL, TRIAGE_TONE } from '../lib/labels.ts';
   import { relative, fmtTime, fmtDay, dayKey } from '../lib/time.ts';
   import { markRead } from '../lib/actions.ts';
   import Icon from '../components/Icon.svelte';
@@ -81,6 +81,17 @@
       .then((tmp) => router.go('/commands/' + tmp));
   }
 
+  const PHONE = /^\+?[\d\s-]{7,16}$/;
+  /** Human name for a thread: linked vendor → sender name → prettified phone. */
+  function threadName(t: Thread): string {
+    if (!PHONE.test(t.title)) return t.title;
+    const vid = store.inbox.find((m) => m.threadKey === t.key && m.vendorId)?.vendorId;
+    const v = vid ? store.db.vendors[vid] : undefined;
+    if (v) return v.name;
+    const d = t.title.replace(/[^\d+]/g, '');
+    return d.startsWith('+91') && d.length === 13 ? `+91 ${d.slice(3, 8)} ${d.slice(8)}` : t.title;
+  }
+
   const initials = (s: string) =>
     s
       .replace(/[<(].*$/, '')
@@ -93,7 +104,7 @@
 
 {#if thread}
   <div class="screen thread">
-    <BackHead title={current?.title ?? 'Conversation'} sub={current ? `${current.channel}${event ? ' · ' + event.title : ''}` : undefined} fallback="/inbox">
+    <BackHead title={current ? threadName(current) : 'Conversation'} sub={current ? `${CHANNEL_LABEL[current.channel]}${event ? ' · ' + event.title : ''}` : undefined} fallback="/inbox">
       {#snippet actions()}
         {#if phone}
           <a class="btn icon-only" href={'tel:+' + phone} aria-label="Call"><Icon name="phone" size={19} /></a>
@@ -145,14 +156,15 @@
     {#if shown.length}
       <div class="card list">
         {#each shown as t (t.key)}
+          {@const name = threadName(t)}
           <a class="row th" class:unread={t.unread > 0} href={'#/inbox/' + encodeURIComponent(t.key)}>
             <span class="av ch-{t.channel}">
-              {initials(t.title)}
+              {#if PHONE.test(name)}<Icon name="user" size={18} />{:else}{initials(name.replace(/@.*/, ''))}{/if}
               <span class="chb"><Icon name={CHANNEL_ICON[t.channel]} size={11} stroke={2.2} /></span>
             </span>
             <span class="grow">
               <span class="l1">
-                <span class="title clamp-1">{t.title}</span>
+                <span class="title clamp-1">{name}</span>
                 <span class="meta">{relative(t.last.receivedAt, store.now)}</span>
               </span>
               <span class="sub clamp-2">

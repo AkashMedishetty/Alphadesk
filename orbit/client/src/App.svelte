@@ -204,12 +204,17 @@
     }
     .live-col {
       display: block;
-      width: var(--live-w);
+      width: 288px;
       flex: none;
       border-left: 1px solid var(--line);
       background: var(--bg-2);
       overflow-y: auto;
       overscroll-behavior: contain;
+    }
+  }
+  @media (min-width: 1200px) {
+    .live-col {
+      width: var(--live-w);
     }
   }
   @media (min-width: 1360px) {

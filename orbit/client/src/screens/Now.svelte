@@ -13,6 +13,10 @@
   const needs = $derived(needsYou({ approvals: store.approvals, inbox: store.inbox, reminders: store.reminders }, now));
   const timeline = $derived(todayTimeline({ events: store.events, runsheet: store.runsheet, reminders: store.reminders }, now));
   const nowIdx = $derived(timeline.findIndex((t) => Date.parse(t.at) > store.now));
+  // Glanceable: fold all but the most recent past item behind a "N earlier" toggle.
+  let showEarlier = $state(false);
+  const pastCount = $derived(nowIdx === -1 ? timeline.length : nowIdx);
+  const hiddenCount = $derived(showEarlier ? 0 : Math.max(0, pastCount - 1));
   const week = $derived(upcomingEvents(store.events, now, 7).filter((e) => e.status !== 'live').slice(0, 8));
   const liveEvent = $derived(store.events.find((e) => e.status === 'live'));
   const liveFocus = $derived(liveEvent ? dayOfFocus(store.runsheet.filter((r) => r.eventId === liveEvent.id), store.now) : null);
@@ -34,7 +38,7 @@
       <p class="date">{fmtLongDate(now)}</p>
     </div>
     <div class="hr">
-      {#if store.mockAI}<span class="pill accent">Demo AI</span>{/if}
+      {#if store.mockAI && !store.demo}<span class="pill accent">Demo AI</span>{/if}
       <ConnPill />
     </div>
   </header>
@@ -46,7 +50,7 @@
       {#each tiles as t (t.key)}
         <a class="tile press {t.n ? t.tone : 'zero'}" href={'#' + t.href}>
           <span class="tn num">{t.n}</span>
-          <span class="tl"><Icon name={t.icon} size={15} />{t.label}</span>
+          <span class="tlab"><Icon name={t.icon} size={15} />{t.label}</span>
         </a>
       {/each}
     {/if}
@@ -85,7 +89,16 @@
       </div>
       {#if timeline.length}
         <ol class="tl card">
-          {#each timeline as item, i (item.key)}
+          {#if pastCount > 1}
+            <li class="earlier">
+              <button class="eb press" onclick={() => (showEarlier = !showEarlier)} aria-expanded={showEarlier}>
+                {showEarlier ? 'Hide earlier' : `${hiddenCount} earlier today`}
+                <span class="chev" class:up={showEarlier}><Icon name="down" size={14} /></span>
+              </button>
+            </li>
+          {/if}
+          {#each timeline.slice(hiddenCount) as item, j (item.key)}
+            {@const i = j + hiddenCount}
             {#if i === nowIdx}
               <li class="nowline" aria-label="Now"><span class="nl-dot"></span><span class="nl-t num">{fmtTime(now)}</span></li>
             {/if}
@@ -93,10 +106,7 @@
               <span class="tt num">{fmtTime(item.at)}</span>
               <span class="mk" aria-hidden="true"></span>
               <a class="tb press" href={'#' + item.href}>
-                <span class="tti clamp-1">
-                  {#if item.live}<span class="dot live pulse"></span>{/if}
-                  {item.title}
-                </span>
+                <span class="tti clamp-1">{#if item.live}<span class="dot live pulse"></span>{/if}{item.title}</span>
                 {#if item.sub || item.delayedMin}
                   <span class="tsub clamp-1">
                     {#if item.delayedMin}<span class="late">+{item.delayedMin} min</span>{/if}{item.sub ?? ''}
@@ -252,7 +262,7 @@
     letter-spacing: -0.03em;
     line-height: 1.1;
   }
-  .tl {
+  .tlab {
     display: flex;
     align-items: center;
     gap: 5px;
@@ -260,7 +270,7 @@
     color: var(--text-2);
     font-weight: 550;
   }
-  .tile.zero .tl {
+  .tile.zero .tlab {
     color: var(--text-3);
   }
   .clear {
@@ -354,6 +364,7 @@
     position: relative;
   }
   .tt {
+    white-space: nowrap;
     font-size: var(--t-xs);
     color: var(--text-2);
     font-weight: 600;
@@ -398,9 +409,30 @@
   .tti {
     font-weight: 560;
     font-size: var(--t-base);
-    display: flex;
+  }
+  .tti .dot {
+    display: inline-block;
+    margin-right: 6px;
+    vertical-align: 1px;
+  }
+  .earlier {
+    padding: 0 14px 0 calc(12px + 64px + 10px + 14px + 10px);
+  }
+  .eb {
+    display: inline-flex;
     align-items: center;
     gap: 6px;
+    min-height: 40px;
+    font-size: var(--t-xs);
+    font-weight: 600;
+    color: var(--text-3);
+  }
+  .chev {
+    display: inline-flex;
+    transition: transform var(--fast) var(--ease);
+  }
+  .chev.up {
+    transform: rotate(180deg);
   }
   .tsub {
     font-size: var(--t-xs);
@@ -490,6 +522,7 @@
     overflow-x: auto;
     scrollbar-width: none;
     scroll-snap-type: x mandatory;
+    scroll-padding: 0 var(--s4);
     margin: 0 calc(-1 * var(--s4));
     padding: 0 var(--s4);
   }
@@ -538,6 +571,27 @@
     flex-direction: column;
   }
 
+  @media (max-width: 599px) {
+    .ti,
+    .nowline {
+      grid-template-columns: 58px 14px 1fr auto;
+      gap: 0 8px;
+      padding-left: 8px;
+    }
+    .ti::before,
+    .nowline::after {
+      left: calc(8px + 58px + 8px + 6px);
+    }
+    .earlier {
+      padding-left: calc(8px + 58px + 8px + 14px + 8px);
+    }
+    .tt {
+      font-size: 11.5px;
+    }
+    .kindtag {
+      display: none;
+    }
+  }
   @media (min-width: 600px) {
     .clock {
       font-size: 64px;

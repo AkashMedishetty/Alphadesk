@@ -93,3 +93,38 @@ Check-in search keystroke → results < 50 ms (in-memory index of up to 20k atte
   2. **Tablet-only, to TEST on the real hardware first:** (a) stock Android + USB-OTG cable to the printer + Pantum's Android app / Mopria print service, using the kiosk's `dialog` print path — works only if the Android print plugin supports this USB printer; give a 5-minute test procedure. (b) Orbit OS / Linux on the tablet or a Raspberry Pi with CUPS: needs an arm64 Pantum driver (check Pantum's current Linux package for an arm64 .deb) or the x86 filter under box64 (experimental). Termux on Android cannot reach a USB printer through CUPS, so Termux is only useful for the `ipp`/virtual backends — say so.
   3. Network printers in future (any Wi-Fi Mopria/AirPrint model, incl. Pantum BP2310W) → `ipp` backend, no driver needed.
 - **Kiosk staff UI** must include: Printer setup (backend, queue/URI, detected USB device + IEEE-1284 command set, live driver options), **Media profiles editor** (all profile fields; dropdowns populated from the driver's live options; custom size in mm), **Calibration** (print calibration page → enter measured offsets → reprint), and per-event default profile.
+
+## Integration with the agency's CUSTOM on-site software (they own it and can add anything)
+
+The agency's registration/on-site software is their own code, so we define a clean contract they implement on their
+side, and keep the station the print + check-in authority at the venue. Key network fact: the station usually sits on
+the venue LAN behind NAT, so a cloud server cannot call it directly. Therefore every flow works **outbound from the
+station** by default, with direct calls as an option when both are on the same network.
+
+1. **Attendee sync — pull (default, NAT-safe).** Settings: `sourceUrl`, `sourceToken`. The station polls every 30 s
+   (and on staff "Sync now"): `GET {sourceUrl}/orbit/attendees?updated_since=<iso>&cursor=<opaque>&limit=500` with
+   `Authorization: Bearer <sourceToken>` → `{ items: Attendee[], next_cursor?: string, server_time: iso }`
+   (Attendee = `{code, first, last, company?, title?, category?, email?, phone?, extra?: object, deleted?: boolean}`).
+   Upsert by `code`, soft-delete when `deleted`. Offline-safe: keeps the last good list.
+2. **Attendee sync — push (when the station is reachable).** `POST /api/v1/attendees/bulk` (X-Api-Key) with the same
+   shape; idempotent by `code`.
+3. **Print requests from their software.** (a) Same LAN: `POST /api/v1/print {code | attendee, template?, profileId?, copies?, requestId}`
+   — `requestId` makes it idempotent (a retry never prints twice). CORS allowlist setting for their web app's origin.
+   (b) Cloud / different network: the station also polls `GET {sourceUrl}/orbit/print-requests?after=<cursor>` →
+   `{ items: [{requestId, code | attendee, template?, profileId?, copies?}], next_cursor }` and acknowledges each via the
+   outbound webhook `print.done` / `print.failed` with the same `requestId`. (c) Later: relay through the Orbit hub.
+4. **Events back to their software (webhooks).** `POST {webhookUrl}` JSON `{id, type, at, station, attendee, job?, requestId?}`
+   with types `checkin`, `registered` (walk-up), `print.queued`, `print.done`, `print.failed`, `attendee.updated`
+   (typo fixes at the kiosk). Header `X-Orbit-Signature: t=<unix>,v1=<hex hmac_sha256(secret, t + "." + body)>`
+   (timestamp prevents replay; receivers reject > 5 min skew). At-least-once delivery from a persisted outbox with
+   exponential retry; receivers dedupe by `id`.
+5. **Deep links** for their staff screens: `http://<station>:7300/#/staff/attendee/<code>` and
+   `#/print?code=<code>&template=<id>` (staff PIN still required).
+6. **Deliverables in `badges/integration/`** (built after the station API is final): `openapi.yaml` (station v1 API +
+   the two endpoints THEY implement + webhook payloads), a zero-dependency TypeScript client, webhook-verification
+   snippets in Node, Python, PHP and C#, a reference "mock on-site software" server implementing the pull contract
+   (used by the station's end-to-end tests), and `INTEGRATION.md` — a step-by-step guide written for their developers.
+
+Station settings for this: `sourceUrl`, `sourceToken`, `pullIntervalS`, `printRequestsPull` (on/off), `webhookUrl`,
+`webhookSecret`, `corsOrigins[]`. Station tests must cover: pull pagination + `deleted`, print-request pull with
+idempotent `requestId`, webhook signature format + retry from outbox after restart.

@@ -208,7 +208,6 @@
   .meta {
     font-size: var(--t-xs);
     margin-top: 4px;
-    text-transform: capitalize;
   }
   .preview {
     background: var(--surface);

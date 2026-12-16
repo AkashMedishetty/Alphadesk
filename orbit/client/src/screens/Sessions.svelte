@@ -92,6 +92,7 @@
   .grid {
     display: grid;
     gap: 10px;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
   }
   .past {
     margin-top: var(--s6);
@@ -115,10 +116,5 @@
     margin: 0;
     accent-color: var(--accent);
     flex: none;
-  }
-  @media (min-width: 760px) {
-    .grid {
-      grid-template-columns: 1fr 1fr;
-    }
   }
 </style>

@@ -8,7 +8,7 @@
   import Sheet from '../components/Sheet.svelte';
 
   const PLATFORM: Record<string, string> = { macos: 'macOS', windows: 'Windows', linux: 'Linux', android: 'Android', ios: 'iOS', 'orbit-os': 'Orbit OS', web: 'Web' };
-  const KIND_ICON: Record<Device['kind'], IconName> = { tablet: 'devices', phone: 'sms', desktop: 'screen', helper: 'screen', browser: 'link' };
+  const KIND_ICON: Record<Device['kind'], IconName> = { tablet: 'tablet', phone: 'mobile', desktop: 'laptop', helper: 'laptop', browser: 'link' };
 
   type Prompt = { device: Device; action: HelperAction; label: string; placeholder: string; field: 'text' | 'url' | 'command' };
   let prompt = $state<Prompt | null>(null);
@@ -150,6 +150,7 @@
   .grid {
     display: grid;
     gap: 10px;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
   }
   .dev {
     padding: 14px;
@@ -294,10 +295,5 @@
     gap: 8px;
     padding: 14px 0;
     font-size: var(--t-sm);
-  }
-  @media (min-width: 760px) {
-    .grid {
-      grid-template-columns: 1fr 1fr;
-    }
   }
 </style>

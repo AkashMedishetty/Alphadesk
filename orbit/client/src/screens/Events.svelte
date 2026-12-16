@@ -78,6 +78,7 @@
   .grid {
     display: grid;
     gap: 10px;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
   }
   .ev {
     display: flex;
@@ -145,10 +146,5 @@
     font-size: var(--t-xs);
     font-weight: 600;
     margin-top: 6px;
-  }
-  @media (min-width: 1100px) {
-    .grid {
-      grid-template-columns: 1fr 1fr;
-    }
   }
 </style>

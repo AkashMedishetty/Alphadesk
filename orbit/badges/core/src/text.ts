@@ -137,6 +137,8 @@ export interface FitOptions {
   letterSpacingEm?: number;
   /** Use ink bounds (optical) instead of advance widths when checking width. Default true. */
   optical?: boolean;
+  /** Text has no descenders (e.g. all caps): size against cap height only. */
+  capsOnly?: boolean;
 }
 
 export interface FitResult {
@@ -154,8 +156,8 @@ function lineInkWidth(s: ShapedLine, optical: boolean): number {
   return optical ? Math.max(0, s.inkRight - s.inkLeft) : s.width;
 }
 
-function blockHeightEm(face: BadgeFont, lines: number, lh: number): number {
-  return face.capHeight + (lines - 1) * lh + face.descent;
+function blockHeightEm(face: BadgeFont, lines: number, lh: number, capsOnly = false): number {
+  return face.capHeight + (lines - 1) * lh + (capsOnly ? 0 : face.descent);
 }
 
 /**
@@ -219,13 +221,14 @@ export function fitText(text: string, face: BadgeFont, fallbacks: BadgeFont[], o
   const lh = o.lineHeight ?? 1.08;
   const ls = o.letterSpacingEm ?? 0;
   const optical = o.optical ?? true;
+  const caps = o.capsOnly ?? false;
   const paragraphs = text.split('\n').map((p) => p.split(' ').filter(Boolean));
   const minSize = Math.min(o.minSize, o.maxSize);
 
   const tryAt = (size: number): string[] | null => {
     const lines = wrapAt(paragraphs, o.width / size, face, fallbacks, ls, optical);
     if (!lines || lines.length > maxLines) return null;
-    if (blockHeightEm(face, lines.length, lh) * size > o.height + 1e-6) return null;
+    if (blockHeightEm(face, lines.length, lh, caps) * size > o.height + 1e-6) return null;
     return lines;
   };
   const finish = (lines: string[], size: number, truncated: boolean): FitResult => ({
@@ -233,13 +236,13 @@ export function fitText(text: string, face: BadgeFont, fallbacks: BadgeFont[], o
     shaped: lines.map((l) => shapeLine(l, face, fallbacks, ls)),
     size,
     truncated,
-    blockHeight: blockHeightEm(face, lines.length, lh) * size,
+    blockHeight: blockHeightEm(face, lines.length, lh, caps) * size,
   });
 
   if (!text.trim()) return { lines: [], shaped: [], size: o.maxSize, truncated: false, blockHeight: 0 };
 
   // Upper bound from height for a single line
-  const hiByHeight = o.height / blockHeightEm(face, 1, lh);
+  const hiByHeight = o.height / blockHeightEm(face, 1, lh, caps);
   let hi = Math.min(o.maxSize, hiByHeight);
   if (hi >= minSize) {
     const direct = tryAt(hi);
@@ -258,7 +261,7 @@ export function fitText(text: string, face: BadgeFont, fallbacks: BadgeFont[], o
   // Last resort: minSize (or what height allows), wrap greedily, cut to fit with ellipsis
   const size = Math.min(minSize, hiByHeight);
   const widthEm = o.width / size;
-  const linesAllowed = Math.max(1, Math.min(maxLines, Math.floor((o.height / size - face.capHeight - face.descent) / lh) + 1));
+  const linesAllowed = Math.max(1, Math.min(maxLines, Math.floor((o.height / size - face.capHeight - (caps ? 0 : face.descent)) / lh) + 1));
   const lines: string[] = [];
   for (const words of paragraphs) {
     let cur = '';

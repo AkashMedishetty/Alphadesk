@@ -1,5 +1,6 @@
 <script lang="ts">
   import { store } from '../lib/store.svelte.ts';
+  import { router } from '../lib/router.svelte.ts';
   import { COMMAND_LABEL, COMMAND_TONE, isRunning } from '../lib/labels.ts';
   import { relative } from '../lib/time.ts';
   import ApprovalCard from './ApprovalCard.svelte';
@@ -12,13 +13,14 @@
   const commands = $derived(store.commands.slice(0, 4));
 </script>
 
-<div class="live">
+<div class="livecol">
   <div class="top">
     <span class="h">Live</span>
-    {#if store.mockAI}<span class="pill accent" title="The hub is running without an API key — answers are simulated">Demo AI</span>{/if}
+    {#if store.mockAI && !store.demo}<span class="pill accent" title="The hub is running without an API key — answers are simulated">Demo AI</span>{/if}
     <ConnPill />
   </div>
 
+  {#if router.section !== 'approvals'}
   <section>
     <div class="section-head">
       <h2>Needs approval{store.pendingApprovals.length ? ` · ${store.pendingApprovals.length}` : ''}</h2>
@@ -34,6 +36,7 @@
       <p class="none"><Icon name="check" size={16} /> Nothing waiting on you</p>
     {/if}
   </section>
+  {/if}
 
   <section>
     <div class="section-head">
@@ -68,7 +71,7 @@
 </div>
 
 <style>
-  .live {
+  .livecol {
     padding: calc(18px + var(--safe-t)) 16px 24px;
     display: flex;
     flex-direction: column;

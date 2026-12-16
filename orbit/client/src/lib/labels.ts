@@ -38,6 +38,14 @@ export const CHANNEL_ICON: Record<InboxMessage['channel'], IconName> = {
   internal: 'spark',
 };
 
+export const CHANNEL_LABEL: Record<InboxMessage['channel'], string> = {
+  whatsapp: 'WhatsApp',
+  email: 'Email',
+  slack: 'Slack',
+  sms: 'SMS',
+  internal: 'Orbit',
+};
+
 export const TRIAGE_TONE: Record<NonNullable<InboxMessage['triage']>, string> = {
   urgent: 'urgent',
   'needs-reply': 'warn',

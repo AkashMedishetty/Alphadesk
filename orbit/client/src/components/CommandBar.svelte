@@ -268,6 +268,11 @@
       display: inline-block;
     }
   }
+  @media (min-width: 900px) {
+    .bar {
+      max-width: 916px;
+    }
+  }
   @media (hover: hover) {
     .rec:hover {
       background: var(--surface-2);
