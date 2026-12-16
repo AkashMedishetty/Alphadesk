@@ -23,6 +23,7 @@ import type {
   User,
   Vendor,
 } from '../../../shared/protocol.ts';
+import { router } from './router.svelte.ts';
 import { applyMsg, emptyDB, fromSnapshot, patchItem, removeItem, trimForCache, upsert, type DB } from './sync.ts';
 
 export type ConnState = 'connecting' | 'live' | 'reconnecting' | 'offline';
@@ -142,6 +143,7 @@ class OrbitStore {
   #persistTimer: ReturnType<typeof setTimeout> | undefined;
   #sessionSubs = new Map<ID, Set<(line: SessionLogLine) => void>>();
   #demoApi: DemoApi | null = null;
+  #demoReady: Promise<void> | null = null;
   #toastSeq = 0;
   #started = false;
 
@@ -153,7 +155,9 @@ class OrbitStore {
     setInterval(() => (this.now = Date.now()), 15_000);
     const demo = /[?&]demo\b/.test(location.search) || /[?&]demo\b/.test(location.hash);
     if (demo) {
-      void this.startDemo();
+      this.demo = true;
+      this.token = 'demo';
+      this.#demoReady = this.startDemo();
       return;
     }
     const cached = lsJSON<Snapshot>(LS.snap);
@@ -176,8 +180,6 @@ class OrbitStore {
 
   async startDemo() {
     const mod = await import('./demo.ts');
-    this.demo = true;
-    this.token = 'demo';
     const { snapshot, api, hello, me } = mod.createDemo(this);
     this.#demoApi = api;
     this.hello = hello;
@@ -234,7 +236,10 @@ class OrbitStore {
   }
 
   async api<T = unknown>(method: string, path: string, body?: unknown, opts: { auth?: boolean } = {}): Promise<T> {
-    if (this.#demoApi) return (await this.#demoApi(method, path, body)) as T;
+    if (this.demo) {
+      if (!this.#demoApi) await this.#demoReady;
+      if (this.#demoApi) return (await this.#demoApi(method, path, body)) as T;
+    }
     const headers: Record<string, string> = {};
     if (body !== undefined) headers['content-type'] = 'application/json';
     if (opts.auth !== false && this.token) headers.authorization = 'Bearer ' + this.token;
@@ -386,7 +391,7 @@ class OrbitStore {
           const n = msg.item as Notice;
           if (!n.read && Date.now() - Date.parse(n.createdAt) < 120_000) {
             const href = n.href;
-            this.toast(n.level, n.title, href ? { label: 'Open', run: () => void import('./router.svelte.ts').then((m) => m.router.go(href)) } : undefined);
+            this.toast(n.level, n.title, href ? { label: 'Open', run: () => router.go(href) } : undefined);
           }
         }
         const next = applyMsg(this.db, msg);
