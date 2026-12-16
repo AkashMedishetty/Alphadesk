@@ -1,0 +1,71 @@
+# Orbit OS on the Lenovo Tab 4 8 Plus (TB-8704) — mainline port
+
+Status: **stage 1 written and built, not yet booted on the tablet.**
+
+No TB-8704 support existed upstream (checked 2026-12-16: msm8953-mainline `7.1.3/main`,
+pmaports mirror, lk2nd `main`). Everything here was derived from the tablet's own
+downstream device tree, read over adb without root from LineageOS 18.1 — see
+[`orbit/badges/driver/hardware/tab4-tb8704x.txt`](../../../badges/driver/hardware/tab4-tb8704x.txt).
+
+| File | What |
+|---|---|
+| `msm8953-lenovo-tb8704.dts` | Mainline device tree (template: `sdm450-lenovo-tbx605f.dts`, Lenovo Tab M10) |
+| `lenovo-tb8704.config` | Kernel config fragment on top of `defconfig msm8953.config` |
+| `lk2nd-tb8704.patch` | lk2nd entry: picks our DTB on board-id MTP 8/0 by the panel name |
+| `initramfs/init` | Stage-1 debug system: status screen, USB network, telnet shell, hardware report |
+| `build.sh` | Builds `out/lk2nd.img` and `out/orbit-boot.img` (never flashes anything) |
+
+## Hardware map
+
+| Block | Part | Mainline | Stage |
+|---|---|---|---|
+| SoC | MSM8953 (Snapdragon 625), msm-id 293, board-id MTP 8/0 | yes | 1 |
+| Display | Innolux 8" 1200×1920, Novatek NT51021B, DSI video, 4 lanes; reset GPIO 63, enable GPIO 61, backlight-enable GPIO 46, brightness by DCS | no panel driver → generate one | 1: bootloader framebuffer · 2: real driver |
+| Panel power | PMI8950 LAB/IBB 5.5 V, L17 (VCI 2.85 V), L6 (1.8 V) | yes | 1 (forced on) |
+| Touch + pen | Goodix GT9xx @ i2c_3 0x5d, IRQ GPIO 65, reset GPIO 64, power GPIO 131 | yes (`goodix`) | 1 |
+| Keys | Power (PON), Vol− (RESIN), Vol+ GPIO 85, hall sensor (cover) GPIO 44 | yes | 1 |
+| Storage | eMMC (sdhc_1), microSD (sdhc_2, CD GPIO 133) | yes | 1 |
+| Charger / gauge | PMI8950 smbcharger + FG, 4850 mAh Sunwoda, 4.40 V | yes (`qcom_smbx`, `qcom_fg`) | 1 (modules) |
+| Wi-Fi / BT | WCN3680B (802.11ac) via WCNSS | yes (`wcn36xx`), needs firmware from the tablet | 2 |
+| GPU | Adreno 506 | yes (freedreno), zap shader from the tablet | 2 |
+| USB-C | TI TUSB422 Type-C/PD @ i2c_5 0x20 | **no driver** | 1: device mode only · 3: host mode (printer) |
+| Audio, cameras, sensors, suspend | | partial / unknown | later |
+
+## Test boot (writes nothing to the tablet)
+
+The bootloader is already unlocked (LineageOS is installed). `fastboot boot` loads an image
+into RAM for one boot only; the boot partition, LineageOS and all data stay as they are.
+
+```bash
+# on the Mac, with the tablet on USB and USB debugging allowed
+adb reboot bootloader            # tablet shows the Lenovo fastboot screen
+fastboot boot out/lk2nd.img      # lk2nd starts from RAM, shows its own fastboot menu
+fastboot boot out/orbit-boot.img # mainline kernel + debug initramfs from RAM
+```
+
+Expected: the screen keeps the boot logo, then shows the Orbit stage-1 text. The Mac gets a new
+USB network adapter ("Orbit OS TB-8704 debug") with address 172.16.42.2; then:
+
+```bash
+nc 172.16.42.1 2323 > tb8704-stage1-report.txt   # hardware report incl. dmesg
+telnet 172.16.42.1                               # shell (macOS: `nc 172.16.42.1 23` if telnet is missing)
+```
+
+To get back: hold **Power ~10 s**. The tablet restarts into LineageOS.
+
+If the screen goes black and no USB adapter appears within ~1 min: hold Power ~10 s, boot
+LineageOS, and read the previous kernel's log from pstore (ramoops is enabled in stage 1) if
+it survived; otherwise retry with `loglevel=7` already set and photograph the screen.
+
+## Next stages
+
+1. **Stage 1 — first light** (this): kernel boots, screen, touch, keys, eMMC visible, USB shell.
+2. **Stage 2 — real display + Wi-Fi + GPU:** generate the NT51021B panel driver from the
+   downstream `qcom,mdss-dsi-on-command` (linux-mdss-dsi-panel-driver-generator), enable `&mdss`,
+   copy firmware (WCNSS, zap shader, ADSP, Venus) from the tablet, Alpine/postmarketOS rootfs
+   with the `orbit-kiosk` package (`orbit/os/pmaports/orbit-kiosk`).
+3. **Stage 3 — USB host for the Pantum printer:** TUSB422 role handling (it is TCPCI-based:
+   try the generic `tcpci` driver, else force host mode with PMI8950 OTG VBUS), then
+   `@orbit/pantum-driver/node` over `/dev/usb/lp0`, and the charge-while-host test.
+4. **Stage 4 — install:** lk2nd into the boot partition, Orbit OS on userdata/system; only once
+   stages 1–3 pass and after a full backup of the tablet.

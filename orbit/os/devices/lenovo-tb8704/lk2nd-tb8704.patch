@@ -1,0 +1,30 @@
+diff --git a/lk2nd/device/dts/msm8953/msm8953-mtp.dts b/lk2nd/device/dts/msm8953/msm8953-mtp.dts
+index 063968c..dd51c20 100644
+--- a/lk2nd/device/dts/msm8953/msm8953-mtp.dts
++++ b/lk2nd/device/dts/msm8953/msm8953-mtp.dts
+@@ -36,6 +36,25 @@
+ };
+ 
+ &lk2nd {
++	tb8704 {
++		model = "Lenovo Tab 4 8 Plus (TB-8704)";
++		compatible = "lenovo,tb8704";
++		lk2nd,match-panel;
++
++		lk2nd,dtb-files = "msm8953-lenovo-tb8704";
++
++		panel {
++			compatible = "lenovo,tb8704-panel", "lk2nd,panel";
++
++			qcom,mdss_dsi_innont51021b_1200p_video {
++				compatible = "lenovo,tb8704-innolux-nt51021b";
++			};
++			qcom,mdss_dsi_boent51021_1200p_video {
++				compatible = "lenovo,tb8704-boe-nt51021";
++			};
++		};
++	};
++
+ 	ysl {
+ 		model = "Xiaomi Redmi S2/Y2 (ysl)";
+ 		compatible = "xiaomi,ysl";

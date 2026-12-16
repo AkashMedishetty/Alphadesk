@@ -1,0 +1,118 @@
+#!/bin/busybox sh
+# Orbit OS — TB-8704 stage-1 debug initramfs.
+#
+# Runs entirely from RAM. It never mounts or writes the tablet's eMMC, so a reboot
+# returns the tablet to whatever was installed (LineageOS) untouched.
+#
+# What it does:
+#   * shows a status screen on the framebuffer console (tty0)
+#   * turns the USB-C port into a USB network adapter (CDC-NCM): tablet 172.16.42.1,
+#     the computer gets 172.16.42.2 by DHCP
+#   * runs a telnet shell on 172.16.42.1:23 and writes a hardware report to /report.txt
+#     (fetch it from the Mac: `nc 172.16.42.1 2323 > report.txt`)
+
+/bin/busybox --install -s /bin
+export PATH=/bin
+
+mkdir -p /proc /sys /dev /tmp /run /sys/kernel/config
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+mkdir -p /dev/pts && mount -t devpts devpts /dev/pts
+mount -t tmpfs tmpfs /tmp
+mount -t configfs configfs /sys/kernel/config
+
+say() { echo "$*" > /dev/tty0 2>/dev/null; echo "$*" > /dev/kmsg 2>/dev/null; }
+
+clear > /dev/tty0 2>/dev/null
+say ""
+say "  ORBIT OS  -  Lenovo Tab 4 8 Plus  -  stage 1 (first light)"
+say "  kernel $(uname -r)"
+say "  running from RAM; nothing on this tablet is being changed"
+say ""
+
+# ---- USB network gadget (CDC-NCM; macOS and Linux have drivers built in) ----
+usb_up() {
+	g=/sys/kernel/config/usb_gadget/orbit
+	[ -d "$g" ] && return 0
+	mkdir -p "$g" || return 1
+	echo 0x18d1 > "$g/idVendor"      # Google (generic Linux gadget ids, as pmOS uses)
+	echo 0xd001 > "$g/idProduct"
+	mkdir -p "$g/strings/0x409"
+	echo "Orbit" > "$g/strings/0x409/manufacturer"
+	echo "Orbit OS TB-8704 debug" > "$g/strings/0x409/product"
+	echo "orbit-tb8704" > "$g/strings/0x409/serialnumber"
+	mkdir -p "$g/functions/ncm.usb0" "$g/configs/c.1/strings/0x409"
+	echo "NCM" > "$g/configs/c.1/strings/0x409/configuration"
+	ln -s "$g/functions/ncm.usb0" "$g/configs/c.1/" 2>/dev/null
+	udc=""
+	for i in 1 2 3 4 5 6 7 8 9 10; do
+		udc=$(ls /sys/class/udc 2>/dev/null | head -1)
+		[ -n "$udc" ] && break
+		sleep 1
+	done
+	[ -z "$udc" ] && { say "  USB: no device controller found (see dmesg)"; return 1; }
+	echo "$udc" > "$g/UDC" || return 1
+	sleep 1
+	ifc=$(cat "$g/functions/ncm.usb0/ifname" 2>/dev/null)
+	[ -z "$ifc" ] && ifc=usb0
+	ip link set "$ifc" up
+	ip addr add 172.16.42.1/24 dev "$ifc"
+	cat > /tmp/udhcpd.conf <<EOF
+start 172.16.42.2
+end 172.16.42.2
+interface $ifc
+max_leases 1
+lease_file /tmp/udhcpd.leases
+option subnet 255.255.255.0
+EOF
+	touch /tmp/udhcpd.leases
+	udhcpd /tmp/udhcpd.conf
+	say "  USB network up on $ifc ($udc): tablet 172.16.42.1"
+}
+
+# ---- hardware report (what works in stage 1) ----
+report() {
+	{
+		echo "== Orbit OS TB-8704 stage-1 report =="
+		echo "kernel: $(uname -a)"
+		echo "model: $(cat /proc/device-tree/model 2>/dev/null)"
+		echo "cmdline: $(cat /proc/cmdline)"
+		echo
+		echo "== memory =="; head -3 /proc/meminfo
+		echo; echo "== cpus =="; grep -c ^processor /proc/cpuinfo
+		echo; echo "== block devices =="; cat /proc/partitions
+		echo; echo "== framebuffer =="; cat /sys/class/graphics/fb0/name /sys/class/graphics/fb0/virtual_size 2>&1
+		echo; echo "== input devices =="; grep -E "^N: Name" /proc/bus/input/devices
+		echo; echo "== power supplies =="; ls /sys/class/power_supply 2>&1
+		echo; echo "== regulators =="; for r in /sys/class/regulator/regulator.*; do printf "%s %s %s\n" "$(cat $r/name)" "$(cat $r/state 2>/dev/null)" "$(cat $r/microvolts 2>/dev/null)"; done
+		echo; echo "== i2c devices =="; for d in /sys/bus/i2c/devices/*; do echo "$d $(cat $d/name 2>/dev/null)"; done
+		echo; echo "== usb udc =="; ls /sys/class/udc 2>&1
+		echo; echo "== deferred probes =="; cat /sys/kernel/debug/devices_deferred 2>/dev/null || echo "(debugfs not mounted)"
+		echo; echo "== dmesg errors/warnings =="; dmesg | grep -iE "error|fail|warn|defer|timeout" | head -150
+		echo; echo "== full dmesg =="; dmesg
+	} > /report.txt 2>&1
+}
+
+usb_up
+mount -t debugfs debugfs /sys/kernel/debug 2>/dev/null
+sleep 3
+report
+
+telnetd -l /bin/sh -b 172.16.42.1:23 2>/dev/null
+# plain report download: nc 172.16.42.1 2323 > report.txt
+( while true; do nc -l -p 2323 < /report.txt 2>/dev/null || nc -l 172.16.42.1 2323 < /report.txt; done ) &
+
+say "  telnet 172.16.42.1        (shell)"
+say "  nc 172.16.42.1 2323 > report.txt   (hardware report)"
+say ""
+say "  touch: $(grep -c -i goodix /proc/bus/input/devices) goodix device(s)   keys: $(grep -c gpio-keys /proc/bus/input/devices)"
+say "  storage: $(grep -c mmcblk /proc/partitions) mmc entries (read-only, not mounted)"
+say ""
+say "  hold power ~10 s to power off; next boot returns to LineageOS"
+
+# keep a shell on the console too, and never exit (exiting init panics the kernel)
+while true; do
+	setsid sh -c 'exec sh </dev/tty0 >/dev/tty0 2>&1' 2>/dev/null
+	sleep 5
+done
