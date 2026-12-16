@@ -1,0 +1,92 @@
+import { randomBytes } from 'node:crypto';
+import { resolve } from 'node:path';
+import type { Config, Logger } from '../context.ts';
+
+function num(v: string | undefined): number | undefined {
+  if (v === undefined || v.trim() === '') return undefined;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+function str(v: string | undefined): string | undefined {
+  const s = v?.trim();
+  return s ? s : undefined;
+}
+
+function validTz(tz: string | undefined): string | undefined {
+  if (!tz) return undefined;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz });
+    return tz;
+  } catch {
+    return undefined;
+  }
+}
+
+export interface LoadedConfig {
+  config: Config;
+  /** True when setupSecret was generated (not provided via env). */
+  generatedSecret: boolean;
+}
+
+/**
+ * Builds Config from env. When ORBIT_SETUP_SECRET is unset:
+ * - dev: a random secret is generated and printed once so the first device can bootstrap;
+ * - production: a random secret is generated and NOT printed (bootstrap effectively disabled until set).
+ */
+export function loadConfig(env: NodeJS.ProcessEnv = process.env, log?: Logger): LoadedConfig {
+  const port = num(env.PORT) ?? 8787;
+  const dataDir = resolve(str(env.ORBIT_DATA_DIR) ?? './data');
+  const publicUrl = (str(env.ORBIT_PUBLIC_URL) ?? `http://localhost:${port}`).replace(/\/+$/, '');
+  const timezone = validTz(str(env.TZ)) ?? 'Asia/Kolkata';
+
+  let setupSecret = str(env.ORBIT_SETUP_SECRET);
+  let generatedSecret = false;
+  if (!setupSecret) {
+    generatedSecret = true;
+    setupSecret = randomBytes(9).toString('base64url');
+    if (env.NODE_ENV !== 'production') {
+      const line = `[orbit] dev setup secret (set ORBIT_SETUP_SECRET to fix it): ${setupSecret}`;
+      if (log) log.info(line);
+      else console.log(line);
+    } else {
+      log?.warn('ORBIT_SETUP_SECRET is not set; first-run bootstrap is disabled until it is.');
+    }
+  }
+
+  const whatsapp =
+    str(env.WHATSAPP_TOKEN) && str(env.WHATSAPP_PHONE_NUMBER_ID)
+      ? {
+          token: str(env.WHATSAPP_TOKEN)!,
+          phoneNumberId: str(env.WHATSAPP_PHONE_NUMBER_ID)!,
+          verifyToken: str(env.WHATSAPP_VERIFY_TOKEN) ?? '',
+          appSecret: str(env.WHATSAPP_APP_SECRET),
+        }
+      : undefined;
+
+  const google =
+    str(env.GOOGLE_CLIENT_ID) && str(env.GOOGLE_CLIENT_SECRET) && str(env.GOOGLE_REFRESH_TOKEN)
+      ? {
+          clientId: str(env.GOOGLE_CLIENT_ID)!,
+          clientSecret: str(env.GOOGLE_CLIENT_SECRET)!,
+          refreshToken: str(env.GOOGLE_REFRESH_TOKEN)!,
+          calendarId: str(env.GOOGLE_CALENDAR_ID),
+        }
+      : undefined;
+
+  const config: Config = {
+    port,
+    dataDir,
+    publicUrl,
+    timezone,
+    anthropicApiKey: str(env.ANTHROPIC_API_KEY),
+    model: str(env.ORBIT_MODEL) ?? 'claude-opus-5-5',
+    managedAgentId: str(env.ORBIT_MANAGED_AGENT_ID),
+    managedEnvironmentId: str(env.ORBIT_MANAGED_ENV_ID),
+    whatsapp,
+    google,
+    setupSecret,
+    monthlyBudgetUsd: num(env.ORBIT_MONTHLY_BUDGET_USD),
+  };
+  return { config, generatedSecret };
+}
