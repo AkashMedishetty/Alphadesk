@@ -118,7 +118,7 @@ describe('websocket client', () => {
     const client = new HelperClient({ cfg: cfg({ allowRun: true }), sys: fake.sys, log: silentLog });
     clients.push(client);
     client.start();
-    const r = await hub.request('run', { argv: [process.execPath, '-e', 'console.log("hi " + process.argv[1]); console.error("warn")', '$(whoami)'] }, 15_000);
+    const r = await hub.request('run', { command: `"${process.execPath}" -e 'console.log("hi " + process.argv[1]); console.error("warn")' '$(whoami)'` }, 15_000);
     expect(r.ok).toBe(true);
     expect(r.result).toMatchObject({ exitCode: 0, stdout: 'hi $(whoami)\n', stderr: 'warn\n', timedOut: false, truncated: false });
 

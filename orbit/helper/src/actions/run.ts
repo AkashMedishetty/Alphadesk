@@ -6,6 +6,8 @@
  *     restricted to `allowedCommands` when that list is non-empty.
  *  3. No shell by default: the command is split into argv and executed directly, so `;`, `|`,
  *     `$(...)` etc. are not interpreted. A shell is used only when the owner opted in (`runShell`).
+ * The request carries exactly `{ command }` — the string the human approved. Any other key (argv,
+ * args, cwd…) is refused, so nothing can run that differs from what was shown in the approval.
  */
 import path from 'node:path';
 import type { HelperConfig } from '../config.ts';
@@ -83,34 +85,25 @@ function exeName(file: string, platform: NodeJS.Platform): string {
   return platform === 'win32' ? base.toLowerCase().replace(/\.(exe|cmd|bat|com)$/, '') : base;
 }
 
+/** Keys a run request may carry. */
+const RUN_KEYS = new Set(['command']);
+
 /** Resolves the argv to execute (or the shell invocation), enforcing the local policy. */
 export function planRun(cfg: Pick<HelperConfig, 'allowRun' | 'runShell' | 'allowedCommands'>, args: Record<string, unknown>, platform: NodeJS.Platform): { file: string; argv: string[]; display: string } {
   if (!cfg.allowRun) throw new ActionError('run disabled on this device');
 
-  let argv: string[];
-  let display: string;
+  const extra = Object.keys(args ?? {}).filter((k) => !RUN_KEYS.has(k));
+  if (extra.length) throw new ActionError(`Unexpected run argument(s): ${extra.join(', ')} — only "command" is accepted`);
+  if (typeof args.command !== 'string') throw new ActionError('"command" (string) is required');
+  const display = args.command.trim();
   let useShell = false;
-  if (Array.isArray(args.argv)) {
-    if (!args.argv.every((a) => typeof a === 'string')) throw new ActionError('"argv" must be an array of strings');
-    argv = args.argv as string[];
-    display = argv.join(' ');
-  } else if (typeof args.command === 'string') {
-    display = args.command.trim();
-    if (Array.isArray(args.args)) {
-      if (!args.args.every((a) => typeof a === 'string')) throw new ActionError('"args" must be an array of strings');
-      argv = [display, ...(args.args as string[])];
-    } else {
-      const split = splitCommand(display);
-      argv = split.argv;
-      if (split.operators) {
-        if (!cfg.runShell) {
-          throw new ActionError('This command uses shell operators (| ; & > $( )…) but shell mode is off on this device. Enable it with: orbit-helper config set runShell true');
-        }
-        useShell = true;
-      }
+  const split = splitCommand(display);
+  const argv = split.argv;
+  if (split.operators) {
+    if (!cfg.runShell) {
+      throw new ActionError('This command uses shell operators (| ; & > $( )…) but shell mode is off on this device. Enable it with: orbit-helper config set runShell true');
     }
-  } else {
-    throw new ActionError('"command" (string) or "argv" (string[]) is required');
+    useShell = true;
   }
   if (argv.length === 0 || !argv[0]) throw new ActionError('Empty command');
   if (display.length > 8000) throw new ActionError('Command too long');
@@ -118,6 +111,9 @@ export function planRun(cfg: Pick<HelperConfig, 'allowRun' | 'runShell' | 'allow
   const allow = cfg.allowedCommands.map((c) => (platform === 'win32' ? c.toLowerCase() : c));
   if (allow.length > 0) {
     if (useShell) throw new ActionError('Shell commands are not allowed when an allowedCommands list is set');
+    // A path (/tmp/x/git, ./git, C:\\Downloads\\git.exe) would let any binary with an allowed name run:
+    // only bare names, resolved on this device's PATH, can match the list.
+    if (/[\\/:]/.test(argv[0])) throw new ActionError(`"${argv[0]}": use the bare command name (resolved on PATH) when an allowedCommands list is set`);
     const name = exeName(argv[0], platform);
     if (!allow.includes(name)) throw new ActionError(`"${name}" is not in this device's allowedCommands list`);
   }
@@ -131,13 +127,11 @@ export function planRun(cfg: Pick<HelperConfig, 'allowRun' | 'runShell' | 'allow
 
 export async function run(sys: Sys, cfg: Pick<HelperConfig, 'allowRun' | 'runShell' | 'allowedCommands'>, args: Record<string, unknown>): Promise<RunResult> {
   const plan = planRun(cfg, args, sys.platform);
-  const cwd = typeof args.cwd === 'string' && args.cwd ? args.cwd : undefined;
-  const requested = typeof args.timeoutMs === 'number' && args.timeoutMs > 0 ? args.timeoutMs : RUN_TIMEOUT_MS;
-  const timeoutMs = Math.min(requested, RUN_TIMEOUT_MS);
+  const timeoutMs = RUN_TIMEOUT_MS;
   const started = Date.now();
   let r;
   try {
-    r = await sys.exec(plan.file, plan.argv, { timeoutMs, cwd, maxBuffer: 32 * 1024 * 1024 });
+    r = await sys.exec(plan.file, plan.argv, { timeoutMs, maxBuffer: 32 * 1024 * 1024 });
   } catch (err) {
     if (err instanceof SpawnError) {
       if (err.code === 'ENOENT') throw new ActionError(`Command not found: ${plan.file}`);

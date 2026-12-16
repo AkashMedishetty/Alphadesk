@@ -150,9 +150,13 @@ describe('usb-direct on a mocked WebUSB BP2310', () => {
 
   it('turns a stalled bulk pipe into a staff-friendly error and clears the halt', async () => {
     printer.state.stall = true;
-    await expect(usbPrinter.write(new Uint8Array(10))).rejects.toThrow(/paper out|jam|cover/i);
+    try {
+      await expect(usbPrinter.write(new Uint8Array(10))).rejects.toThrow(/check the paper, a jam and the cover/);
+    } finally {
+      printer.state.stall = false;
+    }
     expect(printer.state.log).toContain('clearHalt');
-    printer.state.stall = false;
+    expect(usbPrinter.connected).toBe(true); // a stall is not an unplug: Retry reuses the session
   });
 
   it('drops the session on unplug and silently re-opens the permitted printer for the next job', async () => {

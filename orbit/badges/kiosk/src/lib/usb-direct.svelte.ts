@@ -48,6 +48,8 @@ export function usbErrorMessage(e: unknown): string {
   const msg = err?.message ?? String(e);
   if (err?.name === 'NotFoundError' || /no device selected/i.test(msg)) return 'No printer was chosen.';
   if (err?.name === 'SecurityError') return 'Chrome blocked USB access on this page (needs HTTPS or localhost).';
+  // A stalled bulk pipe is the printer refusing data (paper out / jam / cover open), not an unplug.
+  if (/stalled|paper out|jam/i.test(msg)) return 'The printer stopped taking the page — check the paper, a jam and the cover, then press Retry.';
   if (err?.name === 'NetworkError' || /disconnected|transfer|LIBUSB|stall/i.test(msg)) return 'The USB printer was disconnected or stopped answering — check the cable and power, then reconnect.';
   if (/claim|busy|in use/i.test(msg)) return 'The printer is in use by another app — close it (or the Pantum app) and try again.';
   return msg;
