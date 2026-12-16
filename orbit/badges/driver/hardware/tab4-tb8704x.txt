@@ -55,7 +55,8 @@ uname -a                  = Linux localhost 3.18.140-lineageos-g217079fec494 #1 
 compatible                = qcom,msm8953-mtp qcom,msm8953 qcom,mtp
 Screen (wm size)          = 1200x1920
 Panel candidates in DT    = qcom,mdss_dsi_boent51021_1200p_video, qcom,mdss_dsi_innont51021b_1200p_video
-                            (NT51021-based 1200p panel from BOE or Innolux; which one is active needs root/dmesg)
+                            ACTIVE (from /proc/device-tree/chosen/bootargs): mdss_mdp.panel=1:dsi:0:qcom,mdss_dsi_innont51021b_1200p_video:1:none:cfg:single_dsi
+                            → Innolux panel, Novatek NT51021B driver IC, DSI video mode
 Input devices             = qpnp_pon, goodix-ts, goodix-pen, SX9310 Cap Touch, hall_sensor, gpio-keys, headset jack
 I2C devices               = 3-005d gt9xx (Goodix touch) · 5-0020 tusb422-usb-pd (TI USB-C/PD controller) · 8-0028 sx9310 (SAR proximity)
 Power supplies            = battery, bcl, bms, fg_adc, typec, usb   (PMI8950 charger + fuel gauge)
@@ -68,3 +69,9 @@ postmarketOS pmaports (gitlab.com mirror, last commit 2024-11-03): no TB-8704 pa
 msm8953-mainline/linux branch 7.1.3/main (2026-07-19): no TB-8704 or TB-X704 device tree. Closest Lenovo tablet:
   sdm450-lenovo-tbx605f.dts (Tab M10: BOE panel, simple-framebuffer, PMI8950 smbcharger, wcn3660b Wi-Fi).
   qcom_smbx.c (PMI8950 charger) is present; no TUSB422 driver found; no NT51021 panel driver found.
+
+## Port step 1 — device tree dump (2026-12-16)
+Full /proc/device-tree copied WITHOUT root: `adb exec-out "tar -cf - -C /proc/device-tree ."` → 10.4 MB, 11,008 entries,
+incl. the panel's qcom,mdss-dsi-on-command sequence. Kept on the Mac at ~/Orbit/tb8704-port/ (not committed: it is
+Lenovo/Qualcomm firmware data). Input for: the mainline DTS (based on sdm450-lenovo-tbx605f.dts) and a generated
+NT51021B panel driver (linux-mdss-dsi-panel-driver-generator).
