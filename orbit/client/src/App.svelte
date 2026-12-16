@@ -28,7 +28,7 @@
   /** The last non-overlay route: what stays visible under the command sheet. */
   let basePath = $state(router.path.startsWith('/commands/') ? '/' : router.path);
   $effect(() => {
-    if (!router.path.startsWith('/commands/')) basePath = router.path;
+    if (router.section !== 'commands') basePath = router.path;
   });
 
   const overlayCommand = $derived(router.parts[0] === 'commands' ? (router.parts[1] ?? null) : null);

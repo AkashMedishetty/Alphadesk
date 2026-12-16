@@ -27,6 +27,7 @@ const MAX_PAYLOAD = 1024 * 1024;
 /** Attaches the authenticated `/ws?token=` endpoint to the HTTP server. Returns a disposer. */
 export function attachWebSocket(server: Server, deps: WsDeps): () => void {
   const { auth, realtime, store, helpers, log } = deps;
+  let disposed = false;
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD, perMessageDeflate: false });
 
   const onUpgrade = (req: IncomingMessage, socket: Duplex, head: Buffer) => {
@@ -51,9 +52,6 @@ export function attachWebSocket(server: Server, deps: WsDeps): () => void {
       alive: true,
     };
     const firstConn = realtime.connectionsFor(conn.deviceId).length === 0;
-    realtime.conns.add(conn);
-    if (firstConn) store.patch('devices', conn.deviceId, { online: true, lastSeenAt: deps.now().toISOString() });
-
     realtime.sendTo(conn, {
       t: 'hello',
       userId: conn.userId,
@@ -62,12 +60,17 @@ export function attachWebSocket(server: Server, deps: WsDeps): () => void {
       version: VERSION,
       mockAI: !deps.config.anthropicApiKey,
     });
+    // Mark online before the snapshot (so it is included) and before joining the fan-out set
+    // (so this socket's first messages are always hello → snapshot).
+    if (firstConn) store.patch('devices', conn.deviceId, { online: true, lastSeenAt: deps.now().toISOString() });
     if (conn.kind !== 'helper') realtime.sendTo(conn, { t: 'snapshot', data: deps.snapshot() });
+    realtime.conns.add(conn);
 
     ws.on('pong', () => {
       conn.alive = true;
     });
     ws.on('message', (raw: RawData) => {
+      if (disposed) return;
       conn.alive = true;
       let msg: ClientMsg;
       try {
@@ -85,6 +88,7 @@ export function attachWebSocket(server: Server, deps: WsDeps): () => void {
     });
     ws.on('close', () => {
       realtime.conns.delete(conn);
+      if (disposed) return; // hub is shutting down; the store may already be closed
       if (realtime.connectionsFor(conn.deviceId).length === 0) {
         store.patch('devices', conn.deviceId, { online: false, lastSeenAt: deps.now().toISOString() });
         helpers.onDisconnect(conn.deviceId);
@@ -137,6 +141,7 @@ export function attachWebSocket(server: Server, deps: WsDeps): () => void {
 
   server.on('upgrade', onUpgrade);
   return () => {
+    disposed = true;
     clearInterval(heartbeat);
     server.off('upgrade', onUpgrade);
     realtime.closeAll();

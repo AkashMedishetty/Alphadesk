@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
-import webpush from 'web-push';
+import { generateVAPIDKeys, sendNotification } from 'web-push';
 import type { ID, Notice } from '../../../shared/protocol.ts';
 import type { Config, Logger, Notify } from '../context.ts';
 import { errorMessage } from '../util/errors.ts';
@@ -20,13 +20,13 @@ export interface PushSubscriptionJSON {
 
 /** Loads VAPID keys from `<dataDir>/vapid.json`, generating + persisting them on first run. */
 export function loadVapidKeys(dataDir: string): VapidKeys {
-  if (dataDir === ':memory:') return webpush.generateVAPIDKeys();
+  if (dataDir === ':memory:') return generateVAPIDKeys();
   const file = join(dataDir, 'vapid.json');
   if (existsSync(file)) {
     const parsed = JSON.parse(readFileSync(file, 'utf8')) as Partial<VapidKeys>;
     if (parsed.publicKey && parsed.privateKey) return { publicKey: parsed.publicKey, privateKey: parsed.privateKey };
   }
-  const keys = webpush.generateVAPIDKeys();
+  const keys = generateVAPIDKeys();
   writeFileSync(file, JSON.stringify(keys), { mode: 0o600 });
   return keys;
 }
@@ -60,7 +60,7 @@ export class NotifyService implements Notify {
     this.deleteSub = db.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?');
     this.deleteByDevice = db.prepare('DELETE FROM push_subscriptions WHERE device_id = ?');
     this.sender = async (sub, payload, urgent) => {
-      await webpush.sendNotification(sub, payload, {
+      await sendNotification(sub, payload, {
         TTL: 3600,
         urgency: urgent ? 'high' : 'normal',
         vapidDetails: { subject: this.subject, publicKey: this.vapid.publicKey, privateKey: this.vapid.privateKey },
