@@ -1,0 +1,49 @@
+# Lenovo Tab 4 8 Plus — raw adb readings
+# Captured 2026-12-16 from a MacBook Air (macOS 27.0, build 26A428), adb 1.0.41, tablet on USB to the Mac.
+
+## adb devices -l
+f2150600               device usb:1187840X product:lineage_TB8704 model:Lenovo_TB_8704X device:TB-8704X transport_id:1
+
+## getprop
+ro.build.version.release  = 11
+ro.build.version.sdk      = 30
+ro.lineage.version        = 18.1-20220413-UNOFFICIAL-TB8704
+ro.product.cpu.abilist    = arm64-v8a,armeabi-v7a,armeabi
+ro.board.platform         = msm8953   (Snapdragon 625)
+ro.build.fingerprint      = Lenovo/TB-8704X/TB-8704X:7.1.1/NMF26F/TB-8704X_S000042_180906_ROW:user/release-keys
+                            (fingerprint left over from the stock Lenovo Android 7.1.1 build; the running OS is LineageOS 18.1 / Android 11)
+
+## Browsers / WebView (pm list packages + dumpsys package … versionName)
+com.android.chrome         NOT INSTALLED
+com.android.webview        100.0.4896.58
+org.mozilla.firefox        151.0.3      (Firefox has no WebUSB)
+org.lineageos.jelly        11           (WebView-based; WebView does not expose WebUSB)
+com.android.vending        present (Google Play Store + GMS installed, so Chrome can be installed from Play)
+
+## pm list features | grep usb
+feature:android.hardware.usb.accessory
+feature:android.hardware.usb.host
+
+## dumpsys battery (charging from the Mac's USB port, no OTG)
+  AC powered: false
+  USB powered: true
+  Wireless powered: false
+  Max charging current: 2000000
+  Max charging voltage: 5000000
+  Charge counter: 3336208
+  status: 2            (charging)
+  health: 2            (good)
+  present: true
+  level: 66
+  scale: 100
+  voltage: 3927
+  temperature: 347     (34.7 °C)
+  technology: Li-ion
+# Note: minutes earlier the tablet was fully drained (boot logo then dark, no charge LED); the 66 % reading
+# right after recovery may be optimistic until the fuel gauge recalibrates.
+
+## Storage
+/data  8.9G total, 5.1G used, 3.7G free
+
+## Wi-Fi
+wlan0 had no IPv4 address at capture time (Wi-Fi off or not joined) — wireless adb not set up yet.
