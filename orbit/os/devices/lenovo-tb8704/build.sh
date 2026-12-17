@@ -46,7 +46,7 @@ grep -q 'panel-lenovo-tb8704-innolux.o' "$PANELDIR/Makefile" ||
 	echo 'obj-$(CONFIG_DRM_PANEL_LENOVO_TB8704_INNOLUX) += panel-lenovo-tb8704-innolux.o' >> "$PANELDIR/Makefile"
 
 export ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-
-make -C "$KDIR" -s defconfig msm8953.config lenovo-tb8704.config
+make -C "$KDIR" -s defconfig msm8953.config no-unused-drivers.config lenovo-tb8704.config
 make -C "$KDIR" -s -j"$JOBS" Image.gz qcom/msm8953-lenovo-tb8704.dtb
 unset ARCH CROSS_COMPILE
 
@@ -65,6 +65,8 @@ RD="$WORK/initramfs"
 rm -rf "$RD" && mkdir -p "$RD/bin"
 install -m 0755 "$BUSYBOX" "$RD/bin/busybox"
 install -m 0755 "$HERE/initramfs/init" "$RD/init"
+# restart straight into fastboot (busybox reboot cannot pass "bootloader")
+aarch64-linux-gnu-gcc -static -Os -s -o "$RD/bin/reboot-bootloader" "$HERE/initramfs/reboot-bootloader.c"
 (cd "$RD" && find . -print0 | cpio --null -o -H newc --quiet) | gzip -9 > "$OUT/initramfs.cpio.gz"
 
 # ---------- Android boot image (kernel + appended DTB, booted by lk2nd) ----------
@@ -77,6 +79,17 @@ $MKBOOTIMG \
 	--base 0x80000000 --kernel_offset 0x00008000 --ramdisk_offset 0x01000000 \
 	--tags_offset 0x00000100 --pagesize 2048 \
 	-o "$OUT/orbit-boot.img"
+
+# The unpacked kernel is placed at 0x80000000 and must end below the first no-map region
+# (other-ext-region@83300000 in the DTS). Stage 2a once grew to 52.9 MiB, ran into it and
+# the tablet silently reset into Android. Fail the build instead.
+python3 - "$KDIR/arch/arm64/boot/Image" <<'PYEOF'
+import struct, sys
+size = struct.unpack_from('<Q', open(sys.argv[1], 'rb').read(64), 16)[0]
+limit = 0x83300000 - 0x80000000
+print(f"kernel image_size {size / 2**20:.1f} MiB, limit {limit / 2**20:.1f} MiB")
+sys.exit(0 if size < limit - 4 * 2**20 else "kernel too large: it would overlap reserved memory at 0x83300000")
+PYEOF
 
 ls -la "$OUT"
 sha256sum "$OUT/lk2nd.img" "$OUT/orbit-boot.img"

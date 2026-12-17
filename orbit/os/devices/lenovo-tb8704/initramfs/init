@@ -157,7 +157,8 @@ else
 	say "  backlight: none (panel driver not bound)"
 fi
 say ""
-say "  hold power ~10 s to power off; next boot returns to LineageOS"
+say "  next test image: run tb8704-boot.sh on the Mac (restarts into fastboot)"
+say "  or hold power ~10 s: the tablet restarts into LineageOS"
 
 # keep a shell on the console too, and never exit (exiting init panics the kernel)
 while true; do

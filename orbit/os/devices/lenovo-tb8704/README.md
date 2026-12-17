@@ -35,6 +35,9 @@ downstream device tree, read over adb without root from LineageOS 18.1 — see
 | `lk2nd-tb8704.patch` | lk2nd entry: picks our DTB on board-id MTP 8/0 by the panel name |
 | `initramfs/init` | Stage-1 debug system: status screen, USB network, telnet shell, hardware report |
 | `build.sh` | Builds `out/lk2nd.img` and `out/orbit-boot.img` (never flashes anything) |
+| `tools/tb8704-boot.sh` | One-step test boot from the Mac (see below) |
+| `kernel/panel-lenovo-tb8704-innolux.c` | Generated NT51021B panel driver (stage 2a) |
+| `initramfs/reboot-bootloader.c` | Restart straight into fastboot from the test system |
 
 ## Hardware map
 
@@ -52,7 +55,22 @@ downstream device tree, read over adb without root from LineageOS 18.1 — see
 | USB-C | TI TUSB422 Type-C/PD @ i2c_5 0x20 | **no driver** | 1: device mode only · 3: host mode (printer) |
 | Audio, cameras, sensors, suspend | | partial / unknown | later |
 
-## Test boot (writes nothing to the tablet)
+## Test boot in one step: `tools/tb8704-boot.sh`
+
+Run on the Mac the tablet is plugged into. It fetches the newest images from the
+`claude/tb8704-images` branch (checksums verified), gets the tablet into fastboot from
+wherever it is (LineageOS via adb, the Orbit test system via its `reboot-bootloader` helper,
+or already in fastboot/lk2nd), loads lk2nd and the Orbit image into RAM, waits for the USB
+network and saves the tablet's hardware report under `~/Orbit/tb8704-port/reports/`.
+Nothing is flashed. Images before stage 2a have no `reboot-bootloader`: from those, hold
+power ~10 s once.
+
+Stage 2a lesson: the kernel is unpacked at 0x80000000 and must end below the no-map
+region at 0x83300000. With DRM built in on top of the full arm64 defconfig it reached
+52.9 MiB, overlapped that region and the tablet silently reset into Android. The build now
+adds `no-unused-drivers.config` (29.2 MiB) and fails if the kernel would overlap again.
+
+## Test boot by hand (writes nothing to the tablet)
 
 The bootloader is already unlocked (LineageOS is installed). `fastboot boot` loads an image
 into RAM for one boot only; the boot partition, LineageOS and all data stay as they are.
