@@ -264,6 +264,31 @@ Window {
         return null;
     }
 
+    // Frame-time recorder (ORBIT_PERF=1): per scripted step, frames drawn, frames over 20 ms and the
+    // worst frame; saved to <state>/perf.json when the shot runner quits.
+    readonly property bool perfOn: Native.env("ORBIT_PERF") === "1"
+    property double perfLast: 0
+    property var perfStep: ({ name: "start", frames: 0, slow: 0, worst: 0 })
+    property var perfAll: []
+    onFrameSwapped: {
+        if (!perfOn) return;
+        var t = Date.now();
+        if (perfLast > 0) {
+            var dt = t - perfLast;
+            if (dt < 400) {           // ignore idle gaps between animations
+                perfStep.frames++;
+                if (dt > 20) perfStep.slow++;
+                if (dt > perfStep.worst) perfStep.worst = dt;
+            }
+        }
+        perfLast = t;
+    }
+    function perfNext(name) {
+        if (!perfOn) return;
+        perfAll.push(perfStep);
+        perfStep = { name: name, frames: 0, slow: 0, worst: 0 };
+    }
+
     // Headless tests: ORBIT_SHOTS="route,…" grabs each step (see run.sh).
     Timer {
         id: shots
@@ -273,10 +298,15 @@ Window {
         running: routes.length > 0
         repeat: true
         onTriggered: {
-            if (i >= 0) Native.grab(win, Native.env("ORBIT_SHOT_DIR") + "/" + (i < 10 ? "0" : "") + i + "-" + routes[i].replace(/[^a-z0-9]+/gi, "_") + ".png");
+            if (i >= 0 && Native.env("ORBIT_SHOT_DIR")) Native.grab(win, Native.env("ORBIT_SHOT_DIR") + "/" + (i < 10 ? "0" : "") + i + "-" + routes[i].replace(/[^a-z0-9]+/gi, "_") + ".png");
             i++;
-            if (i >= routes.length) { Native.quit(); return; }
+            if (i >= routes.length) {
+                if (perfOn) { perfNext("end"); Native.save("perf", JSON.stringify(perfAll)); }
+                Native.quit();
+                return;
+            }
             var r = routes[i];
+            perfNext(r);
             if (r.indexOf("!ask:") === 0) Store.ask(r.slice(5));
             else if (r.indexOf("!theme:") === 0) Store.setTheme(r.slice(7));
             else if (r.indexOf("!app:") === 0) Sys.open(r.slice(5));

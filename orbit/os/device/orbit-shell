@@ -8,13 +8,13 @@ export QT_QPA_PLATFORMTHEME=
 # freedreno + sway: Qt's default buffer path presents black frames; wayland-egl works (GPU, smooth)
 export QT_WAYLAND_CLIENT_BUFFER_INTEGRATION=wayland-egl
 export ORBIT_STATE_DIR="${HOME:-/home/orbit}/.local/share/orbit"
-[ -r /etc/orbit/shell.env ] && . /etc/orbit/shell.env
 [ -x /usr/local/bin/orbit ] || exec /usr/local/bin/orbit-app orbit
 fails=0
 session=$PPID   # sway: when this session ends, so does the loop (no orphans across restarts)
 while kill -0 "$session" 2>/dev/null; do
 	start=$(date +%s)
-	/usr/local/bin/orbit
+	# settings are re-read on every start (e.g. ORBIT_RENDERER, test/perf switches)
+	( [ -r /etc/orbit/shell.env ] && . /etc/orbit/shell.env; exec /usr/local/bin/orbit )
 	code=$?
 	# a quick crash counts against the GPU path; two in a row → software rendering
 	if [ $(( $(date +%s) - start )) -lt 20 ] && [ $code -ne 0 ]; then
