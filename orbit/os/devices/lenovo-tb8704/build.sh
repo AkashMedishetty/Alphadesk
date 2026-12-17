@@ -47,7 +47,12 @@ grep -q 'panel-lenovo-tb8704-innolux.o' "$PANELDIR/Makefile" ||
 
 export ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-
 make -C "$KDIR" -s defconfig msm8953.config no-unused-drivers.config lenovo-tb8704.config
-make -C "$KDIR" -s -j"$JOBS" Image.gz qcom/msm8953-lenovo-tb8704.dtb
+make -C "$KDIR" -s -j"$JOBS" Image.gz qcom/msm8953-lenovo-tb8704.dtb modules
+# modules for the full OS on microSD (tools/build-rootfs.sh puts them in the image)
+rm -rf "$WORK/modstage"
+make -C "$KDIR" -s INSTALL_MOD_PATH="$WORK/modstage" INSTALL_MOD_STRIP=1 modules_install
+rm -f "$WORK"/modstage/lib/modules/*/build "$WORK"/modstage/lib/modules/*/source
+tar -C "$WORK/modstage" -czf "$OUT/modules.tar.gz" lib
 unset ARCH CROSS_COMPILE
 
 # ---------- lk2nd ----------
@@ -92,4 +97,4 @@ sys.exit(0 if size < limit - 4 * 2**20 else "kernel too large: it would overlap 
 PYEOF
 
 ls -la "$OUT"
-sha256sum "$OUT/lk2nd.img" "$OUT/orbit-boot.img"
+sha256sum "$OUT/lk2nd.img" "$OUT/orbit-boot.img" "$OUT/modules.tar.gz"

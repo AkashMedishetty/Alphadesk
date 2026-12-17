@@ -129,6 +129,7 @@ diag
 telnetd -l /bin/sh -b 172.16.42.1:23 2>/dev/null
 # plain report download: nc 172.16.42.1 2323 > report.txt
 ( while true; do nc -l -p 2323 < /report.txt 2>/dev/null || nc -l 172.16.42.1 2323 < /report.txt; done ) &
+NCLOOP=$!
 
 say "  telnet 172.16.42.1        (shell)"
 say "  nc 172.16.42.1 2323 > report.txt   (hardware report)"
@@ -163,6 +164,55 @@ else
 	say "  backlight: none (panel driver not bound)"
 fi
 say ""
+
+# ---- full Orbit OS on microSD (ext4, LABEL=orbitroot) ----
+# Stays in this debug system if the card is missing, has no /sbin/init, or /stay exists
+# (the Mac's flash script creates /stay over telnet so the card is not in use while written).
+boot_sd_root() {
+	[ -e /stay ] && return 1
+	dev=""
+	n=0
+	while [ $n -lt 10 ]; do
+		dev=$(findfs LABEL=orbitroot 2>/dev/null) && break
+		n=$((n + 1))
+		sleep 1
+	done
+	if [ -z "$dev" ]; then
+		say "  no Orbit OS on microSD (LABEL=orbitroot): staying in debug mode"
+		return 1
+	fi
+	say "  Orbit OS found on $dev: starting in 5 s"
+	say "  (to stay here: telnet 172.16.42.1, then: touch /stay)"
+	sleep 5
+	if [ -e /stay ]; then
+		say "  /stay found: staying in debug mode"
+		return 1
+	fi
+	mkdir -p /newroot
+	if ! mount -t ext4 -o rw "$dev" /newroot; then
+		say "  could not mount $dev: staying in debug mode"
+		return 1
+	fi
+	if [ ! -x /newroot/sbin/init ]; then
+		say "  $dev has no /sbin/init: staying in debug mode"
+		umount /newroot
+		return 1
+	fi
+	mkdir -p /newroot/var/log
+	cp /report.txt /newroot/var/log/orbit-initramfs-report.txt 2>/dev/null
+	say "  switching to Orbit OS on $dev"
+	# hand over cleanly: the USB gadget and its address stay up (kernel state)
+	kill "$NCLOOP" 2>/dev/null
+	killall telnetd udhcpd nc 2>/dev/null
+	umount /sys/kernel/debug 2>/dev/null
+	umount /sys/kernel/config 2>/dev/null
+	mount --move /dev /newroot/dev
+	mount --move /proc /newroot/proc
+	mount --move /sys /newroot/sys
+	exec switch_root /newroot /sbin/init
+}
+boot_sd_root
+
 say "  next test image: run tb8704-boot.sh on the Mac (restarts into fastboot)"
 say "  or hold power ~10 s: the tablet restarts into LineageOS"
 

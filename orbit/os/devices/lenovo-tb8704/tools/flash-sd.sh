@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# flash-sd.sh — write the full Orbit OS image to the microSD card in the TB-8704, through the
+# tablet itself (no card reader). Run on the Mac while the tablet is in the Orbit debug system
+# (tb8704-boot.sh --stay), with the microSD card in the tablet's slot.
+#
+# Safety: writes ONLY /dev/mmcblk1, and only if the tablet's kernel reports it as an SD card
+# (type "SD") smaller than the 16 GB eMMC. It shows the card and asks for "yes" first, then
+# reads the card back on the tablet and compares checksums with the image.
+set -euo pipefail
+
+IMG="${1:-/Volumes/PHE/orbit-os/orbit-os-tb8704.img.gz}"
+TABLET_IP="172.16.42.1"
+PORT=2324
+
+log() { printf '\033[1m[flash]\033[0m %s\n' "$*"; }
+die() { printf '\033[31m[flash] %s\033[0m\n' "$*" >&2; exit 1; }
+tablet() {   # run one command line in the tablet's debug shell, print its output
+	( sleep 1; echo "$1; echo __END__"; sleep "${2:-3}" ) | nc "$TABLET_IP" 23 2>/dev/null |
+		tr -d '\377\373\375\001\003\037\r' | sed -n "/__END__/q;p" | grep -v '^~ #\|^/ #\|BusyBox\|^Enter\|^$' || true
+}
+
+[ -f "$IMG" ] || die "image not found: $IMG (run tools/build-rootfs.sh first)"
+ping -c 1 -t 2 "$TABLET_IP" >/dev/null 2>&1 || die "tablet not reachable at $TABLET_IP: run tb8704-boot.sh --stay first"
+
+info="$(tablet 'echo "TYPE=$(cat /sys/block/mmcblk1/device/type 2>/dev/null) SECTORS=$(cat /sys/block/mmcblk1/size 2>/dev/null) NAME=$(cat /sys/block/mmcblk1/device/name 2>/dev/null) EMMC=$(cat /sys/block/mmcblk0/size 2>/dev/null) MOUNTED=$(grep -c mmcblk1 /proc/mounts)"')"
+eval "$(echo "$info" | grep -o 'TYPE=[^ ]* SECTORS=[^ ]* NAME=[^ ]* EMMC=[^ ]* MOUNTED=[^ ]*')" || die "could not read the card info: $info"
+[ "${TYPE:-}" = "SD" ] || die "mmcblk1 is not an SD card (type '${TYPE:-none}'): is the microSD inserted?"
+[ "${SECTORS:-0}" -gt 0 ] && [ "${SECTORS}" -lt "${EMMC:-0}" ] || die "unexpected sizes (card ${SECTORS:-?}, eMMC ${EMMC:-?} sectors)"
+[ "${MOUNTED:-1}" = 0 ] || die "the card is mounted on the tablet (the OS is running from it?): boot with tb8704-boot.sh --stay"
+CARD_GB=$(( SECTORS / 2 / 1024 / 1024 ))
+RAW=$(gunzip -c "$IMG" | wc -c | tr -d ' ')
+[ "$RAW" -le $(( SECTORS * 512 )) ] || die "image ($RAW bytes) is larger than the card"
+
+log "card in the tablet: ${NAME:-?}, ${CARD_GB} GB (/dev/mmcblk1, type SD)"
+log "image: $IMG ($(( RAW / 1024 / 1024 )) MiB unpacked)"
+printf 'Erase the microSD card and write Orbit OS to it? Type yes: '
+read -r answer
+[ "$answer" = yes ] || die "cancelled"
+
+log "writing (about 2-4 minutes)…"
+tablet "rm -f /tmp/flash.done; (nc -l -p $PORT | gunzip | dd of=/dev/mmcblk1 bs=4M 2>/tmp/flash.err; sync; echo ok > /tmp/flash.done) > /dev/null 2>&1 &" 2
+sleep 2
+nc "$TABLET_IP" "$PORT" < "$IMG" || nc -N "$TABLET_IP" "$PORT" < "$IMG"
+for i in $(seq 1 120); do
+	[ "$(tablet 'cat /tmp/flash.done 2>/dev/null' 1)" = ok ] && break
+	sleep 2
+done
+log "dd: $(tablet 'tail -2 /tmp/flash.err' 1 | tr '\n' ' ')"
+
+log "verifying: reading the card back on the tablet…"
+want=$(gunzip -c "$IMG" | shasum -a 256 | cut -d' ' -f1)
+have=$(tablet "head -c $RAW /dev/mmcblk1 | sha256sum | cut -d' ' -f1" 90 | tail -1)
+[ "$want" = "$have" ] || die "verify FAILED: image $want, card ${have:-?}"
+log "verified ($want)"
+log "done: run tb8704-boot.sh (without --stay) to start Orbit OS from the card"

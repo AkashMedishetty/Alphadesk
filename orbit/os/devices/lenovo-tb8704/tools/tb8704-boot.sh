@@ -14,6 +14,8 @@
 #
 # Options:  --no-fetch   use the images already in $IMG
 #           --no-report  do not wait for the tablet / fetch the report
+#           --stay       stay in the debug system even if Orbit OS is on the microSD
+#                        (needed before tools/flash-sd.sh rewrites the card)
 # Settings (environment): CLONE (git clone of Alphadesk), IMG (image folder), REPORTS
 set -euo pipefail
 
@@ -24,10 +26,13 @@ BRANCH="claude/tb8704-images"
 TABLET_IP="172.16.42.1"
 FETCH=1
 REPORT=1
+STAY=0
+SSHKEY="${SSHKEY:-$HOME/Orbit/tb8704-port/ssh/id_ed25519}"
 for a in "$@"; do
 	case "$a" in
 	--no-fetch) FETCH=0 ;;
 	--no-report) REPORT=0 ;;
+	--stay) STAY=1 ;;
 	-h|--help) sed -n '2,20p' "$0"; exit 0 ;;
 	*) echo "unknown option: $a" >&2; exit 2 ;;
 	esac
@@ -75,7 +80,7 @@ if [ "$FETCH" = 1 ]; then
 	for f in lk2nd.img orbit-boot.img SHA256SUMS README.md; do
 		git -C "$CLONE" show "$REV:tb8704-stage1/$f" > "$TMP/$f"
 	done
-	(cd "$TMP" && sha256 -c SHA256SUMS >/dev/null) || die "checksum mismatch in $REV"
+	(cd "$TMP" && grep -E " (lk2nd|orbit-boot)\.img$" SHA256SUMS | sha256 -c - >/dev/null) || die "checksum mismatch in $REV"
 	mv "$TMP/lk2nd.img" "$TMP/orbit-boot.img" "$TMP/SHA256SUMS" "$TMP/README.md" "$IMG/"
 	rmdir "$TMP"
 	log "images at ${REV:0:12}: $(grep 'at commit' "$IMG/README.md" | sed 's/.*at commit \([0-9a-f]*\).*/source \1/')"
@@ -90,8 +95,16 @@ elif [ "$(adb get-state 2>/dev/null || true)" = device ]; then
 	log "tablet in Android: adb reboot bootloader"
 	adb reboot bootloader
 elif ping_once "$TABLET_IP"; then
-	log "tablet in the Orbit test system: restarting into fastboot"
-	( sleep 1; echo "reboot-bootloader"; sleep 2 ) | nc "$TABLET_IP" 23 >/dev/null 2>&1 || true
+	if nc -z -w 2 "$TABLET_IP" 23 2>/dev/null; then
+		log "tablet in the Orbit debug system: restarting into fastboot"
+		( sleep 1; echo "reboot-bootloader"; sleep 2 ) | nc "$TABLET_IP" 23 >/dev/null 2>&1 || true
+	elif [ -f "$SSHKEY" ] && nc -z -w 2 "$TABLET_IP" 22 2>/dev/null; then
+		log "tablet running Orbit OS: restarting over ssh"
+		ssh -i "$SSHKEY" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 \
+			root@"$TABLET_IP" 'reboot' >/dev/null 2>&1 || true
+	else
+		die "tablet answers on $TABLET_IP but neither telnet nor ssh: hold power 10 s, then run again"
+	fi
 else
 	die "tablet not found: plug it in and turn it on (LineageOS with USB debugging, or fastboot)"
 fi
@@ -114,6 +127,11 @@ fastboot boot "$IMG/orbit-boot.img"
 log "waiting for the tablet's USB network ($TABLET_IP)…"
 for i in $(seq 1 90); do ping_once "$TABLET_IP" && break; sleep 1; done
 ping_once "$TABLET_IP" || die "no USB network after 90 s — look at the tablet's screen"
+if [ "$STAY" = 1 ]; then
+	for i in $(seq 1 15); do nc -z -w 1 "$TABLET_IP" 23 2>/dev/null && break; sleep 1; done
+	( sleep 1; echo "touch /stay"; sleep 1 ) | nc "$TABLET_IP" 23 >/dev/null 2>&1 || true
+	log "debug system kept (microSD not started): ready for tools/flash-sd.sh"
+fi
 sleep 5
 mkdir -p "$REPORTS"
 OUTF="$REPORTS/$(date +%Y%m%d-%H%M%S)-report.txt"

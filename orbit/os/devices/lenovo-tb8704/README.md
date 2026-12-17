@@ -41,6 +41,8 @@ downstream device tree, read over adb without root from LineageOS 18.1 — see
 | `initramfs/init` | Stage-1 debug system: status screen, USB network, telnet shell, hardware report |
 | `build.sh` | Builds `out/lk2nd.img` and `out/orbit-boot.img` (never flashes anything) |
 | `tools/tb8704-boot.sh` | One-step test boot from the Mac (see below) |
+| `tools/build-rootfs.sh` | Builds the full Orbit OS microSD image on the Mac (Docker) |
+| `tools/flash-sd.sh` | Writes that image to the microSD through the tablet |
 | `kernel/panel-lenovo-tb8704-innolux.c` | Generated NT51021B panel driver (stage 2a) |
 | `initramfs/reboot-bootloader.c` | Restart straight into fastboot from the test system |
 
@@ -59,6 +61,26 @@ downstream device tree, read over adb without root from LineageOS 18.1 — see
 | GPU | Adreno 506 | yes (freedreno), zap shader from the tablet | 2 |
 | USB-C | TI TUSB422 Type-C/PD @ i2c_5 0x20 | **no driver** | 1: device mode only · 3: host mode (printer) |
 | Audio, cameras, sensors, suspend | | partial / unknown | later |
+
+## Full Orbit OS on microSD (Alpine edge + Phosh)
+
+Built on the Mac, written to the card through the tablet, booted by the debug initramfs:
+
+1. `tools/tb8704-boot.sh --stay` — boot the debug system and keep it (card not in use)
+2. `tools/build-rootfs.sh` — needs Docker Desktop running. Builds Alpine edge (arm64, native
+   on Apple silicon) with Phosh, squeekboard, settings, console, Chromium, NetworkManager,
+   freedreno, PipeWire, BlueZ and SSH; adds the kernel modules from the images branch and
+   this tablet's firmware from the Kingston backup (`modem.img`, `system.img`: WCNSS, zap
+   shader, Venus, ADSP, Wi-Fi NV), which never leaves the Mac. Output
+   `/Volumes/PHE/orbit-os/orbit-os-tb8704.img.gz`. User `orbit`, default password and Phosh
+   unlock PIN `147147` (change with `passwd`). SSH key for the USB link in
+   `~/Orbit/tb8704-port/ssh/`.
+3. `tools/flash-sd.sh` — writes the card through the tablet over USB. Only `/dev/mmcblk1`,
+   only if the kernel reports type SD and it is smaller than the eMMC; asks for `yes`; reads
+   the card back and compares SHA-256.
+4. `tools/tb8704-boot.sh` — the debug initramfs finds `LABEL=orbitroot`, waits 5 s (telnet
+   `touch /stay` to stop) and switches to it. First boot grows the partition to the card.
+   If the card is missing or broken it stays in the debug system.
 
 ## Test boot in one step: `tools/tb8704-boot.sh`
 
