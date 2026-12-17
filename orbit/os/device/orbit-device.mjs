@@ -117,7 +117,27 @@ async function swaymsg(...args) {
 	if (!sock) return { ok: false, stderr: 'sway is not running' };
 	return run('swaymsg', ['-s', sock, ...args]);
 }
+// panel is natively portrait (1200x1920)
+const TRANSFORMS = { landscape: '90', portrait: 'normal', 'landscape-flipped': '270', 'portrait-flipped': '180' };
+const ORIENTATION_FILE = '/var/lib/orbit-os/orientation';
+let orientation = 'landscape';
+readFile(ORIENTATION_FILE, 'utf8').then((o) => { if (TRANSFORMS[o.trim()]) orientation = o.trim(); }).catch(() => {});
+/** Rotation for whatever is on screen: none for Orbit (it rotates itself), the orientation's for others. */
+async function applyTransform(ws) {
+	let name = ws;
+	if (!name) {
+		const r = await swaymsg('-t', 'get_workspaces');
+		try { name = (JSON.parse(r.stdout).find((w) => w.focused) || {}).name; } catch { name = '1'; }
+	}
+	return swaymsg('output', 'DSI-1', 'transform', String(name) === '1' ? 'normal' : TRANSFORMS[orientation]);
+}
+
 async function showApp(app) {
+	const r0 = await showAppInner(app);
+	await applyTransform(app === 'orbit' ? '1' : 'other');
+	return r0;
+}
+async function showAppInner(app) {
 	if (app === 'orbit') return swaymsg('workspace', 'number', '1');
 	if (app === 'whatsapp') {
 		// focus the WhatsApp window if it exists, else start it (as the session user, via sway)
@@ -169,6 +189,11 @@ async function webWindows() {
 
 /** A custom web app (Orbit OS app manifest kind "web") in its own Chromium window on workspace 3. */
 async function showWeb(url) {
+	const r = await showWebInner(url);
+	await applyTransform('other');
+	return r;
+}
+async function showWebInner(url) {
 	let u;
 	try {
 		u = new URL(url);
@@ -216,6 +241,7 @@ async function playMpv(body) {
 	}
 	await swaymsg('[app_id="mpv"] kill'); // one mpv at a time
 	await swaymsg('workspace', 'number', '4');
+	await applyTransform('other');
 	return swaymsg('exec', `/usr/local/bin/orbit-app mpv '${target}'`);
 }
 
@@ -328,16 +354,19 @@ const server = http.createServer(async (req, res) => {
 				return send(res, r.ok ? 200 : 500, { ok: r.ok }, origin);
 			}
 			case '/rotate': {
-				// the panel is natively portrait (1200x1920): 90 = landscape (the default in sway.conf)
-				const t = { landscape: '90', portrait: 'normal', 'landscape-flipped': '270', 'portrait-flipped': '180' }[String(body.orientation)];
-				if (!t) return send(res, 400, { error: 'orientation must be landscape, portrait, landscape-flipped or portrait-flipped' }, origin);
-				const r = await swaymsg('output', 'DSI-1', 'transform', t);
+				// The wanted orientation. Orbit (workspace 1) turns its own content, so its workspace
+				// keeps the panel unrotated (frames go straight to the display); Chromium/mpv workspaces
+				// get sway's rotation for this orientation.
+				if (!TRANSFORMS[String(body.orientation)]) return send(res, 400, { error: 'orientation must be landscape, portrait, landscape-flipped or portrait-flipped' }, origin);
+				orientation = String(body.orientation);
+				await writeFile(ORIENTATION_FILE, orientation).catch(() => {});
+				const r = await applyTransform();
 				return send(res, r.ok ? 200 : 500, { ok: r.ok }, origin);
 			}
 			case '/screen': {
 				// panel power (the shell shows its lock screen first)
 				const r = await swaymsg('output', '*', 'power', body.on === false ? 'off' : 'on');
-				if (body.on !== false) await swaymsg('workspace', 'number', '1');
+				if (body.on !== false) { await swaymsg('workspace', 'number', '1'); await applyTransform('1'); }
 				return send(res, r.ok ? 200 : 500, { ok: r.ok }, origin);
 			}
 			case '/volume': {

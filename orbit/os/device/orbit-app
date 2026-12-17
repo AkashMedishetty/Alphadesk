@@ -38,7 +38,7 @@ mpv)
 	mpv --fs --hwdec=v4l2m2m-copy --keep-open=no --force-window=immediate \
 		--ytdl-format='bestvideo[height<=?1080][vcodec^=avc1]+bestaudio/best[height<=?1080]/best' \
 		-- "$2" || true
-	exec swaymsg workspace number 1
+	exec swaymsg "workspace number 1, output DSI-1 transform normal"
 	;;
 *)
 	echo "usage: orbit-app orbit|whatsapp|badges|web <url>|mpv <file|url>" >&2

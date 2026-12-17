@@ -12,9 +12,16 @@ Window {
     color: Theme.bg
     title: "Orbit"
     visibility: Native.env("ORBIT_WINDOWED") === "1" ? Window.Windowed : Window.FullScreen
-    onWidthChanged: Sys.portrait = height > width
-    onHeightChanged: Sys.portrait = height > width
-    Component.onCompleted: Sys.portrait = height > width
+
+    // In-app rotation. On the tablet sway leaves the (natively portrait) panel unrotated so frames go
+    // straight to the display; Orbit turns its own content when the wanted orientation differs from
+    // the window's shape (rotating in the compositor halved the frame rate). Chromium windows still
+    // use sway's rotation (orbit-device switches it with the workspace).
+    readonly property bool windowPortrait: height > width
+    readonly property bool wantPortrait: Sys.orientation === "portrait" || Sys.orientation === "portrait-flipped"
+    readonly property bool turned: windowPortrait !== wantPortrait
+    // wl_output transform 90 = content turned 90° counter-clockwise (QML: -90)
+    readonly property int turnAngle: Sys.orientation === "landscape-flipped" || Sys.orientation === "portrait-flipped" ? 90 : -90
 
     readonly property bool firstRun: !Store.token
     readonly property bool gesturesOn: !Sys.locked && !Sys.night && !firstRun
@@ -44,6 +51,16 @@ Window {
         if (l && l.item && l.item.back && l.item.back()) return;
         if (Sys.app) goHome();
     }
+
+    Item {
+        id: rotor
+        anchors.centerIn: parent
+        width: win.turned ? win.height : win.width
+        height: win.turned ? win.width : win.height
+        rotation: win.turned ? win.turnAngle : (win.windowPortrait && Sys.orientation === "portrait-flipped" ? 180 : 0)
+        onWidthChanged: Sys.portrait = height > width
+        onHeightChanged: Sys.portrait = height > width
+        Component.onCompleted: Sys.portrait = height > width
 
     Item {
         id: root
@@ -236,6 +253,7 @@ Window {
         target: win.activeFocusItem
         anchors.fill: parent
         z: 100
+    }
     }
 
     // Leaving a screen closes the keyboard.

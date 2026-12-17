@@ -99,7 +99,7 @@ QtObject {
     function setOrientation(o) {
         orientation = o;
         Native.save("orientation", o);
-        Store.device("POST", "/rotate", { orientation: o }).then(null, function (e) { Store.toast("urgent", e.message); });
+        Store.device("POST", "/rotate", { orientation: o }).then(null, function () {});
     }
     property var running: []         // qml apps kept alive, most recent last
     property var thumbs: ({})        // app id → screenshot url for the switcher
@@ -283,6 +283,6 @@ QtObject {
         customApps = Native.manifests("apps").filter(function (a) { return a.id && a.name && a.kind; });
         customScenes = Native.manifests("scenes").filter(function (s) { return s.id && s.name; });
         if (Native.env("ORBIT_UNLOCKED") === "1") locked = false;
-        if (orientation !== "landscape") Store.device("POST", "/rotate", { orientation: orientation }).then(null, function () {});
+        Store.device("POST", "/rotate", { orientation: orientation }).then(null, function () {});
     }
 }
