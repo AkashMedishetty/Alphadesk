@@ -63,7 +63,7 @@ mkdir -p $ROOT/etc/apk
 cp -r /etc/apk/keys $ROOT/etc/apk/
 printf '%s\n' https://dl-cdn.alpinelinux.org/alpine/edge/main https://dl-cdn.alpinelinux.org/alpine/edge/community > $ROOT/etc/apk/repositories
 mkdir -p /work/apk-cache
-apk add -q --root $ROOT --initdb --cache-dir /work/apk-cache \
+apk add -q -U --root $ROOT --initdb --cache-dir /work/apk-cache \
 	alpine-base openrc busybox-extras eudev udev-init-scripts udev-init-scripts-openrc \
 	kmod e2fsprogs e2fsprogs-extra sfdisk util-linux \
 	dbus dbus-openrc elogind elogind-openrc polkit-elogind \
