@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
-# build-rootfs.sh — build the full Orbit OS (Alpine edge + Phosh) microSD image for the
-# Lenovo Tab 4 8 Plus (TB-8704), on a Mac with Apple silicon (or any arm64 host) and Docker.
+# build-rootfs.sh — build Orbit OS for the Lenovo Tab 4 8 Plus (TB-8704) on a Mac with Apple
+# silicon (or any arm64 host) and Docker.
 #
-# Output (in $OUT): orbit-os-tb8704.img.gz — an MBR disk image with one ext4 partition
-# (LABEL=orbitroot). Write it to the microSD with tools/flash-sd.sh (through the tablet,
-# no card reader needed). On first boot the partition grows to fill the card.
+# Orbit OS is the Orbit client as the whole UI: Alpine edge, cage (one full-screen Wayland
+# app) and Chromium in app mode on the Orbit client, served by an Orbit hub that runs on the
+# tablet itself (127.0.0.1:8787). No desktop, no app grid, no lock screen.
+#
+# Output (in $OUT):
+#   orbit-os-tb8704.img.gz        MBR disk image, one ext4 partition (LABEL=orbitroot): microSD
+#   orbit-rootfs-tb8704.ext4.gz   the same filesystem alone: for the eMMC userdata partition
+# On first boot the filesystem grows to fill the card / partition.
 #
 # Inputs:
 #   - kernel modules: modules.tar.gz from the `claude/tb8704-images` branch (checksum verified)
@@ -12,8 +17,12 @@
 #     persist.img). Qualcomm/Lenovo firmware is copied into the image only; it is never
 #     committed anywhere.
 #
-# Settings (environment): CLONE, BACKUP, OUT, WORK, ORBIT_PASSWORD (numeric: it is also the
-# Phosh unlock PIN), IMAGE_MB (initial image size).
+#   - Orbit hub + client: exported with `git archive` from $SRCBRANCH (no checkout), built
+#     inside the container (client: vite; hub: bundled with esbuild so it starts fast)
+#
+# Settings (environment): CLONE, BACKUP, OUT, WORK, SRCBRANCH, ORBIT_PASSWORD (user orbit,
+# for ssh/sudo), ORBIT_DEMO (1 = hub with demo data, default until on-screen typing lands),
+# IMAGE_MB (initial filesystem size).
 set -euo pipefail
 
 CLONE="${CLONE:-$HOME/Orbit/Alphadesk}"
@@ -22,7 +31,9 @@ OUT="${OUT:-/Volumes/PHE/orbit-os}"
 WORK="${WORK:-$HOME/Orbit/tb8704-port/rootfs-work}"
 BRANCH="claude/tb8704-images"
 ORBIT_PASSWORD="${ORBIT_PASSWORD:-147147}"
-IMAGE_MB="${IMAGE_MB:-3584}"
+IMAGE_MB="${IMAGE_MB:-3072}"
+SRCBRANCH="${SRCBRANCH:-claude/gracious-faraday-7zhjlf}"
+ORBIT_DEMO="${ORBIT_DEMO:-1}"
 SSHDIR="$HOME/Orbit/tb8704-port/ssh"
 
 log() { printf '\033[1m[rootfs]\033[0m %s\n' "$*"; }
@@ -46,6 +57,14 @@ have="$(shasum -a 256 "$WORK/modules.tar.gz" | cut -d' ' -f1)"
 [ -n "$want" ] && [ "$want" = "$have" ] || die "modules.tar.gz checksum mismatch at $REV"
 log "modules from ${REV:0:12}"
 
+# ---- Orbit hub + client source (git archive of $SRCBRANCH: nothing is checked out) ----
+git -C "$CLONE" fetch --no-tags -q origin "$SRCBRANCH"
+SRCREV="$(git -C "$CLONE" rev-parse "refs/remotes/origin/$SRCBRANCH")"
+rm -rf "$WORK/src" && mkdir -p "$WORK/src"
+git -C "$CLONE" archive "$SRCREV" orbit/hub orbit/client orbit/shared orbit/package.json | tar -x -C "$WORK/src"
+echo "${SRCREV}" > "$WORK/src/REV"
+log "Orbit source from ${SRCREV:0:12}"
+
 # ---- SSH key for the Mac → tablet USB link (kept on the Mac) ----
 [ -f "$SSHDIR/id_ed25519" ] || ssh-keygen -q -t ed25519 -N '' -C orbit-tb8704 -f "$SSHDIR/id_ed25519"
 cp "$SSHDIR/id_ed25519.pub" "$WORK/authorized_keys"
@@ -56,9 +75,20 @@ cat > "$WORK/inside.sh" <<'INSIDE'
 #!/bin/sh
 set -eu
 ROOT=/rootfs
-apk add -q e2fsprogs e2fsprogs-extra sfdisk mtools gzip >/dev/null
+apk add -q e2fsprogs e2fsprogs-extra sfdisk mtools gzip nodejs npm >/dev/null
 
-echo "[inside] installing Alpine edge + Phosh into $ROOT"
+# ---- build the Orbit client and hub (arm64, inside the container's own disk: fast) ----
+echo "[inside] building Orbit from $(cat /work/src/REV | cut -c1-12)"
+rm -rf /build && cp -r /work/src /build
+mkdir -p /work/npm-cache
+(cd /build/orbit/client && npm ci --no-audit --no-fund --loglevel=error --cache /work/npm-cache && npm run build --silent)
+(cd /build/orbit/hub && npm ci --no-audit --no-fund --loglevel=error --cache /work/npm-cache \
+	&& node_modules/.bin/esbuild src/index.ts --bundle --platform=node --format=esm --target=node22 \
+		--packages=external --outfile=dist/bundle/hub.mjs --log-level=warning \
+	&& npm prune --omit=dev --no-audit --no-fund --loglevel=error)
+[ -f /build/orbit/client/dist/index.html ] && [ -f /build/orbit/hub/dist/bundle/hub.mjs ] || { echo "[inside] ERROR: Orbit build failed"; exit 1; }
+
+echo "[inside] installing Alpine edge + Orbit shell into $ROOT"
 mkdir -p $ROOT/etc/apk
 cp -r /etc/apk/keys $ROOT/etc/apk/
 printf '%s\n' https://dl-cdn.alpinelinux.org/alpine/edge/main https://dl-cdn.alpinelinux.org/alpine/edge/community > $ROOT/etc/apk/repositories
@@ -66,15 +96,12 @@ mkdir -p /work/apk-cache
 apk add -q -U --root $ROOT --initdb --cache-dir /work/apk-cache \
 	alpine-base openrc busybox-extras eudev udev-init-scripts udev-init-scripts-openrc \
 	kmod e2fsprogs e2fsprogs-extra sfdisk util-linux \
-	dbus dbus-openrc elogind elogind-openrc polkit-elogind \
+	dbus dbus-openrc seatd seatd-openrc \
 	networkmanager networkmanager-wifi networkmanager-cli networkmanager-openrc wpa_supplicant \
-	bluez bluez-openrc \
-	pipewire wireplumber pipewire-pulse pulseaudio-utils alsa-ucm-conf \
-	mesa-dri-gallium mesa-egl mesa-gbm mesa-gl \
-	phosh phoc squeekboard phosh-mobile-settings phosh-portalsconf tinydm tinydm-openrc \
-	gnome-control-center gnome-console gnome-text-editor gnome-calculator portfolio \
-	xdg-desktop-portal-gtk adwaita-icon-theme font-cantarell font-noto \
-	chromium \
+	mesa-dri-gallium mesa-egl mesa-gbm \
+	cage wlr-randr chromium font-inter font-noto font-noto-emoji \
+	nodejs \
+	zram-init zram-init-openrc \
 	openssh openssh-server-pam sudo bash nano htop tzdata ca-certificates \
 	linux-firmware-qcom
 echo "[inside] packages: $(ls $ROOT/lib/apk/db >/dev/null && grep -c '^P:' $ROOT/lib/apk/db/installed)"
@@ -111,16 +138,25 @@ ls -la $DEV $FW/wlan/prima
 # keep only the Qualcomm firmware this SoC can use (linux-firmware-qcom is large)
 find $FW/qcom -mindepth 1 -maxdepth 1 ! -name 'a530*' ! -name 'a300*' ! -name 'msm8953' ! -name 'venus-*' -exec rm -rf {} + 2>/dev/null || true
 
+# ---- Orbit: hub (bundled) + client ----
+mkdir -p $ROOT/opt/orbit/hub $ROOT/opt/orbit/client
+cp -r /build/orbit/hub/dist /build/orbit/hub/node_modules /build/orbit/hub/package.json $ROOT/opt/orbit/hub/
+cp -r /build/orbit/client/dist $ROOT/opt/orbit/client/
+cp /work/src/REV $ROOT/opt/orbit/REV
+echo "[inside] Orbit: $(du -sh $ROOT/opt/orbit | cut -f1)"
+
 # ---- system configuration ----
 echo orbit-tb8704 > $ROOT/etc/hostname
 printf '127.0.0.1\tlocalhost orbit-tb8704\n::1\tlocalhost\n' > $ROOT/etc/hosts
 echo 'LABEL=orbitroot  /  ext4  rw,noatime  0 1' > $ROOT/etc/fstab
 ln -sf /usr/share/zoneinfo/Asia/Kolkata $ROOT/etc/localtime
 
-# user orbit: logs straight into Phosh; the password is also the Phosh unlock PIN
+# user orbit runs the hub and the kiosk (password for ssh/sudo only: there is no login screen)
 chroot $ROOT adduser -D -s /bin/bash orbit
 echo "orbit:$ORBIT_PASSWORD" | chroot $ROOT chpasswd
-for g in users wheel video input audio plugdev netdev feedbackd; do chroot $ROOT addgroup orbit $g 2>/dev/null || true; done
+# seatd hands the screen and input to members of group "seat" (seatd -g seat)
+chroot $ROOT getent group seat >/dev/null || chroot $ROOT addgroup -S seat
+for g in users wheel video input audio seat netdev; do chroot $ROOT addgroup orbit $g 2>/dev/null || true; done
 echo '%wheel ALL=(ALL:ALL) ALL' > $ROOT/etc/sudoers.d/wheel
 mkdir -p $ROOT/home/orbit/.ssh $ROOT/root/.ssh
 cp /work/authorized_keys $ROOT/home/orbit/.ssh/authorized_keys
@@ -129,10 +165,85 @@ chmod 700 $ROOT/home/orbit/.ssh $ROOT/root/.ssh
 chmod 600 $ROOT/home/orbit/.ssh/authorized_keys $ROOT/root/.ssh/authorized_keys
 chroot $ROOT chown -R orbit:orbit /home/orbit
 
-# Phosh session via tinydm autologin
-chroot $ROOT tinydm-set-session -f -s /usr/share/wayland-sessions/phosh.desktop
-sed -i 's/^#\?autologin_user=.*/autologin_user=orbit/' $ROOT/etc/conf.d/tinydm 2>/dev/null || true
-grep -q '^autologin_user=orbit' $ROOT/etc/conf.d/tinydm || echo 'autologin_user=orbit' >> $ROOT/etc/conf.d/tinydm
+# ---- Orbit hub: local, supervised ----
+cat > $ROOT/etc/conf.d/orbit-hub <<EOF
+export ORBIT_DATA_DIR=/var/lib/orbit
+export ORBIT_PUBLIC_URL=http://127.0.0.1:8787
+export ORBIT_DEMO=$ORBIT_DEMO
+export ORBIT_LOG_LEVEL=info
+export NODE_ENV=production
+EOF
+cat > $ROOT/etc/init.d/orbit-hub <<'EOF'
+#!/sbin/openrc-run
+description="Orbit hub (runs on this tablet, 127.0.0.1:8787)"
+supervisor=supervise-daemon
+command=/usr/bin/node
+command_args="/opt/orbit/hub/dist/bundle/hub.mjs"
+command_user="orbit:orbit"
+directory="/opt/orbit/hub"
+respawn_delay=2
+respawn_max=0
+output_log=/var/log/orbit/hub.log
+error_log=/var/log/orbit/hub.log
+depend() { need localmount; after networkmanager; }
+start_pre() {
+	mkdir -p /var/lib/orbit /var/log/orbit
+	chown orbit:orbit /var/lib/orbit /var/log/orbit
+}
+EOF
+chmod 755 $ROOT/etc/init.d/orbit-hub
+
+# ---- Orbit kiosk: cage + Chromium app mode, landscape 960x600 CSS px (the Orbit tablet layout) ----
+cat > $ROOT/usr/local/bin/orbit-session <<'EOF'
+#!/bin/sh
+# Runs as user orbit under the orbit-kiosk service. Waits for the local hub, then shows the
+# Orbit client full-screen. cage restarts with the service if Chromium ever exits.
+export XDG_RUNTIME_DIR=/run/orbit-xdg
+export LIBSEAT_BACKEND=seatd
+i=0
+until wget -q -O /dev/null http://127.0.0.1:8787/ || [ $i -ge 150 ]; do i=$((i + 1)); sleep 0.2; done
+exec cage -d -- sh -c '
+	wlr-randr --output DSI-1 --transform 90 2>/dev/null
+	exec chromium --app="http://127.0.0.1:8787/?kiosk=1" --kiosk \
+		--ozone-platform=wayland --user-data-dir=/home/orbit/.config/orbit-chromium \
+		--force-device-scale-factor=2 --touch-events=enabled --overscroll-history-navigation=0 \
+		--ignore-gpu-blocklist --enable-gpu-rasterization \
+		--no-first-run --noerrdialogs --disable-session-crashed-bubble --disable-infobars \
+		--disable-features=Translate,TranslateUI,MediaRouter,OptimizationHints \
+		--disable-component-update --disable-background-networking --password-store=basic'
+EOF
+chmod 755 $ROOT/usr/local/bin/orbit-session
+cat > $ROOT/etc/init.d/orbit-kiosk <<'EOF'
+#!/sbin/openrc-run
+description="Orbit kiosk: the Orbit client full-screen (cage + Chromium)"
+supervisor=supervise-daemon
+command=/usr/local/bin/orbit-session
+command_user="orbit:orbit"
+respawn_delay=1
+respawn_max=0
+output_log=/var/log/orbit/kiosk.log
+error_log=/var/log/orbit/kiosk.log
+depend() { need seatd orbit-hub; }
+start_pre() {
+	mkdir -p /run/orbit-xdg /var/log/orbit
+	chown orbit:orbit /run/orbit-xdg /var/log/orbit
+	chmod 700 /run/orbit-xdg
+}
+EOF
+chmod 755 $ROOT/etc/init.d/orbit-kiosk
+
+# compressed swap in RAM (3 GB tablet)
+cat > $ROOT/etc/conf.d/zram-init <<'EOF'
+load_on_start=yes
+unload_on_stop=yes
+num_devices=1
+type0=swap
+flag0=
+size0=1024
+maxs0=1
+algo0=zstd
+labl0=zram_swap
+EOF
 
 # keep the USB debug link: NetworkManager leaves usb* alone, orbit-usbnet keeps 172.16.42.1
 mkdir -p $ROOT/etc/NetworkManager/conf.d
@@ -159,18 +270,22 @@ chmod 755 $ROOT/etc/init.d/orbit-usbnet
 sed -i 's/^#\?ListenAddress .*//' $ROOT/etc/ssh/sshd_config
 printf 'PasswordAuthentication no\nPermitRootLogin prohibit-password\n' >> $ROOT/etc/ssh/sshd_config
 
-# first boot: grow the partition and filesystem to the whole card
+# first boot: grow to the whole microSD, or to the whole eMMC userdata partition
 cat > $ROOT/etc/init.d/orbit-growfs <<'EOF'
 #!/sbin/openrc-run
-description="Grow the Orbit OS partition to fill the microSD (first boot)"
+description="Grow the Orbit OS filesystem to its card / partition (first boot)"
 depend() { need localmount; }
 start() {
 	[ -e /etc/orbit-growfs.done ] && return 0
-	ebegin "Growing root filesystem to the whole card"
-	part=$(findfs LABEL=orbitroot)
-	disk=/dev/$(basename "$(readlink -f /sys/class/block/$(basename $part)/..)")
-	echo ', +' | sfdisk --no-reread -N 1 "$disk" >/dev/null 2>&1
-	partx -u "$disk" 2>/dev/null || true
+	ebegin "Growing root filesystem"
+	part=$(awk '$2=="/" {print $1}' /proc/mounts | tail -1)
+	case "$part" in /dev/*) ;; *) part=$(findfs LABEL=orbitroot) ;; esac
+	disk=$(basename "$(readlink -f /sys/class/block/$(basename $part)/..)")
+	# microSD (MBR, partition 1): grow the partition first; eMMC userdata is already full size
+	if [ "$(cat /sys/block/$disk/device/type 2>/dev/null)" = SD ]; then
+		echo ', +' | sfdisk --no-reread -N 1 "/dev/$disk" >/dev/null 2>&1
+		partx -u "/dev/$disk" 2>/dev/null || true
+	fi
 	resize2fs "$part" >/dev/null 2>&1
 	touch /etc/orbit-growfs.done
 	eend 0
@@ -179,11 +294,13 @@ EOF
 chmod 755 $ROOT/etc/init.d/orbit-growfs
 
 for s in devfs dmesg udev udev-trigger udev-settle; do chroot $ROOT rc-update add $s sysinit >/dev/null; done
-for s in hwclock modules sysctl hostname bootmisc syslog orbit-growfs; do chroot $ROOT rc-update add $s boot >/dev/null 2>&1 || true; done
-for s in dbus elogind networkmanager bluetooth sshd orbit-usbnet tinydm; do chroot $ROOT rc-update add $s default >/dev/null; done
+for s in hwclock modules sysctl hostname bootmisc syslog zram-init orbit-growfs; do chroot $ROOT rc-update add $s boot >/dev/null 2>&1 || true; done
+for s in dbus seatd networkmanager sshd orbit-usbnet orbit-hub orbit-kiosk; do chroot $ROOT rc-update add $s default >/dev/null; done
+# start default-runlevel services in parallel (boot speed)
+sed -i 's/^#\?rc_parallel=.*/rc_parallel="YES"/' $ROOT/etc/rc.conf
 for s in killprocs mount-ro savecache; do chroot $ROOT rc-update add $s shutdown >/dev/null 2>&1 || true; done
 
-echo "orbit-os tb8704 $(date -u +%Y-%m-%dT%H:%MZ)" > $ROOT/etc/orbit-release
+echo "orbit-os tb8704 $(date -u +%Y-%m-%dT%H:%MZ) orbit $(cut -c1-12 /work/src/REV)" > $ROOT/etc/orbit-release
 rm -rf $ROOT/var/cache/apk/*
 echo "[inside] rootfs size: $(du -sh $ROOT | cut -f1)"
 
@@ -191,23 +308,27 @@ echo "[inside] rootfs size: $(du -sh $ROOT | cut -f1)"
 # sparse image inside the container (only the used blocks take space, ~1.4 GB); sfdisk
 # cannot open files on the Docker-shared Kingston volume, so only the .gz goes to $OUT
 IMG=/tmp/orbit-os-tb8704.img
-OUTGZ=/out/orbit-os-tb8704.img.gz
-rm -f $IMG $OUTGZ /out/orbit-os-tb8704.img
+PART=/tmp/orbit-rootfs.ext4
+rm -f $IMG $PART /out/orbit-os-tb8704.img /out/orbit-os-tb8704.img.gz /out/orbit-rootfs-tb8704.ext4.gz
+mkfs.ext4 -q -F -L orbitroot -d $ROOT $PART "${IMAGE_MB}M"
+# eMMC userdata: the filesystem alone
+gzip -1 -c $PART > /out/orbit-rootfs-tb8704.ext4.gz
+# microSD: MBR + the same filesystem at 1 MiB
 truncate -s $(( IMAGE_MB + 1 ))M $IMG
 printf 'label: dos\nlabel-id: 0x0b17a704\nstart=2048, type=83\n' | sfdisk -q $IMG
-mkfs.ext4 -q -F -L orbitroot -E offset=1048576 -d $ROOT $IMG "${IMAGE_MB}M"
-gzip -1 -c $IMG > $OUTGZ
-rm -f $IMG
-(cd /out && sha256sum orbit-os-tb8704.img.gz > orbit-os-tb8704.img.gz.sha256)
+dd if=$PART of=$IMG bs=1M seek=1 conv=notrunc,sparse status=none
+gzip -1 -c $IMG > /out/orbit-os-tb8704.img.gz
+rm -f $IMG $PART
+(cd /out && sha256sum orbit-os-tb8704.img.gz orbit-rootfs-tb8704.ext4.gz > SHA256SUMS)
 ls -la /out
 INSIDE
 
-log "building in an arm64 Alpine container (several minutes; downloads ~700 MB)"
+log "building in an arm64 Alpine container (several minutes)"
 docker run --rm --platform linux/arm64 \
-	-e ORBIT_PASSWORD="$ORBIT_PASSWORD" -e IMAGE_MB="$IMAGE_MB" \
+	-e ORBIT_PASSWORD="$ORBIT_PASSWORD" -e IMAGE_MB="$IMAGE_MB" -e ORBIT_DEMO="$ORBIT_DEMO" \
 	-v "$WORK:/work" -v "$OUT:/out" -v "$BACKUP:/backup:ro" \
 	alpine:edge sh /work/inside.sh
 
-log "image: $OUT/orbit-os-tb8704.img.gz ($(du -h "$OUT/orbit-os-tb8704.img.gz" | cut -f1))"
-log "user orbit, password/unlock PIN: $ORBIT_PASSWORD  (change it after first boot: passwd)"
-log "next: tools/flash-sd.sh  (writes it to the microSD through the tablet)"
+log "microSD image: $OUT/orbit-os-tb8704.img.gz ($(du -h "$OUT/orbit-os-tb8704.img.gz" | cut -f1))"
+log "eMMC rootfs:   $OUT/orbit-rootfs-tb8704.ext4.gz ($(du -h "$OUT/orbit-rootfs-tb8704.ext4.gz" | cut -f1))"
+log "Orbit hub demo mode: $ORBIT_DEMO;  user orbit password (ssh/sudo): $ORBIT_PASSWORD"
