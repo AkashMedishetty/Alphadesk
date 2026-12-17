@@ -15,8 +15,9 @@ PORT=2324
 log() { printf '\033[1m[flash]\033[0m %s\n' "$*"; }
 die() { printf '\033[31m[flash] %s\033[0m\n' "$*" >&2; exit 1; }
 tablet() {   # run one command line in the tablet's debug shell, print its output
-	( sleep 1; echo "$1; echo __END__"; sleep "${2:-3}" ) | nc "$TABLET_IP" 23 2>/dev/null |
-		tr -d '\377\373\375\001\003\037\r' | sed -n "/__END__/q;p" | grep -v '^~ #\|^/ #\|BusyBox\|^Enter\|^$' || true
+	# markers are split in the command (the shell echoes the typed line) so only output matches
+	( sleep 1; echo "echo __BE""GIN__; $1; echo __E""ND__"; sleep "${2:-3}" ) | nc "$TABLET_IP" 23 2>/dev/null |
+		tr -d '\377\373\375\001\003\037\r' | sed -n '/^__BEGIN__$/,/^__END__$/p' | sed '1d;$d' || true
 }
 
 [ -f "$IMG" ] || die "image not found: $IMG (run tools/build-rootfs.sh first)"
