@@ -61,7 +61,10 @@ downstream device tree, read over adb without root from LineageOS 18.1 — see
 | Wi-Fi / BT | WCN3680B (802.11ac) via WCNSS | yes (`wcn36xx`), needs firmware from the tablet | 2 |
 | GPU | Adreno 506 | yes (freedreno), zap shader from the tablet | 2 |
 | USB-C | TI TUSB422 Type-C/PD @ i2c_5 0x20 | **no driver** | 1: device mode only · 3: host mode (printer) |
-| Audio, cameras, sensors, suspend | | partial / unknown | later |
+| Audio | PM8953 codec via ADSP (q6), 2x AW87318 speaker amps (GPIO 134/6) on HPH_L/R | yes (`apq8016_sbc`, `aw8738`) | next: [research/AUDIO.md](research/AUDIO.md) |
+| Sensors | accel (BMA2x2) + LTR-55x light/prox behind the ADSP sensor core; SX9310 SAR on i2c_8 | out of tree (`qcom_smgr`) | [research/SENSORS.md](research/SENSORS.md) |
+| Cameras, LED, display out, Bluetooth UI, Widevine | IMX219/OV5695, PMI8950 LED, … | partial | [research/](research/README.md) |
+| Suspend | | unknown | later |
 
 ## Full Orbit OS on microSD (Alpine edge + Phosh)
 

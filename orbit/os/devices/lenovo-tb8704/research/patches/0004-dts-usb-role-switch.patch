@@ -1,0 +1,36 @@
+--- a/orbit/os/devices/lenovo-tb8704/msm8953-lenovo-tb8704.dts
++++ b/orbit/os/devices/lenovo-tb8704/msm8953-lenovo-tb8704.dts
+@@ -363,6 +363,22 @@
+ &pmi8950_smbcharger {
+ 	monitored-battery = <&battery>;
+ 	status = "okay";
++
++	/* OTG 5 V boost: consumer for a Type-C port controller driver (plan B) */
++	otg_vbus: otg-vbus { };
++
++	/*
++	 * Let smbchg drive the dwc3 role switch: PMI8950 USB_ID grounded -> host role +
++	 * OTG VBUS, VBUS from a host -> device role (qcom-smbchg.c smbchg_detect_work()).
++	 * On this tablet USB_ID is not on the connector: downstream the TUSB422 driver
++	 * pulls it through PM8953 GPIO 8 ("ti,usb-id = <&pm8953_gpios 8 0>"), see
++	 * research/DISPLAY-OUT.md for forcing host mode from user space.
++	 */
++	port {
++		smbchg_role_ep: endpoint {
++			remote-endpoint = <&usb_dwc3_hs>;
++		};
++	};
+ };
+ 
+ /*
+@@ -717,6 +733,10 @@
+ 	status = "okay";
+ };
+ 
++&usb_dwc3_hs {
++	remote-endpoint = <&smbchg_role_ep>;
++};
++
+ &wcnss {
+ 	vddpx-supply = <&pm8953_l5>;
+ 

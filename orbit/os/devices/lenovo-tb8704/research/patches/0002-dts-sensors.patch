@@ -1,0 +1,109 @@
+--- a/orbit/os/devices/lenovo-tb8704/msm8953-lenovo-tb8704.dts
++++ b/orbit/os/devices/lenovo-tb8704/msm8953-lenovo-tb8704.dts
+@@ -82,7 +82,7 @@
+ 		compatible = "gpio-keys";
+ 
+ 		pinctrl-names = "default";
+-		pinctrl-0 = <&gpio_key_default &hall_sensor_default>;
++		pinctrl-0 = <&gpio_key_default &hall_sensor_default &hall_holder_default>;
+ 
+ 		key-volume-up {
+ 			label = "Volume Up";
+@@ -100,6 +100,20 @@
+ 			linux,can-disable;
+ 			wakeup-source;
+ 		};
++
++		/*
++		 * Second hall switch: downstream pinctrl hall_int_pin = gpio44 + gpio59
++		 * (tb8704-msm8953-pinctrl.dtsi). Reported as "holder" on the TB-8704F
++		 * (SnisLab apq8053-lenovo-tb8704f.dts). Harmless if not populated.
++		 */
++		event-hall-holder {
++			label = "Hall holder";
++			gpios = <&tlmm 59 GPIO_ACTIVE_LOW>;
++			linux,input-type = <EV_SW>;
++			linux,code = <SW_DOCK>;
++			linux,can-disable;
++			debounce-interval = <15>;
++		};
+ 	};
+ 
+ 	/* Goodix touch controller power, switched by GPIO 131 (downstream goodix,power_ldo-gpio) */
+@@ -143,6 +157,32 @@
+ 		pinctrl-names = "default";
+ 	};
+ 
++	/*
++	 * Plan B for the light/proximity sensor only (plan A is the ADSP sensor manager,
++	 * see research/SENSORS.md). The ADSP owns BLSP1 QUP4 (GPIO 14/15, "SSI GPIO
++	 * configuration" in the stock sensor_def_qcomdev.conf); bit-banging the pins as on
++	 * msm8953-xiaomi-mido works because TZ protects the QUP, not the GPIOs.
++	 * Enable only after `i2cdetect` on this bus showed 0x23.
++	 */
++	i2c-sensors {
++		compatible = "i2c-gpio";
++		sda-gpios = <&tlmm 14 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
++		scl-gpios = <&tlmm 15 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
++		i2c-gpio,delay-us = <2>; /* ~100 kHz */
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		status = "disabled";
++
++		/* stock registry "SSI SMGR Cfg 4: LTR55X POLL", I2C bus 4, address 0x23 */
++		light-sensor@23 {
++			compatible = "liteon,ltr559";
++			reg = <0x23>;
++			vdd-supply = <&pm8953_l10>;
++			vddio-supply = <&pm8953_l6>;
++		};
++	};
++
+ 	vph_pwr: vph-pwr-regulator {
+ 		compatible = "regulator-fixed";
+ 		regulator-name = "vph_pwr";
+@@ -246,6 +286,22 @@
+ 	};
+ };
+ 
++/* Semtech SX9310 capacitive SAR/grip sensor (downstream i2c@7af8000 sx9310@28, IRQ GPIO 48) */
++&i2c_8 {
++	status = "okay";
++
++	proximity@28 {
++		compatible = "semtech,sx9310";
++		reg = <0x28>;
++		interrupts-extended = <&tlmm 48 IRQ_TYPE_LEVEL_LOW>;
++		svdd-supply = <&pm8953_l5>;
++		#io-channel-cells = <1>;
++
++		pinctrl-0 = <&sx9310_default>;
++		pinctrl-names = "default";
++	};
++};
++
+ /* Panel bias (PMI8950 LAB/IBB, 5.5 V at boot). Kept on in stage 1 so the splash stays lit. */
+ &ibb {
+ 	regulator-min-microvolt = <4600000>;
+@@ -510,6 +566,20 @@
+ 		bias-pull-up;
+ 	};
+ 
++	hall_holder_default: hall-holder-default-state {
++		pins = "gpio59";
++		function = "gpio";
++		drive-strength = <6>;
++		bias-pull-up;
++	};
++
++	sx9310_default: sx9310-default-state {
++		pins = "gpio48";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-pull-up;
++	};
++
+ 	/* panel reset (63), LCD enable (61), backlight enable (46) */
+ 	panel_default: panel-default-state {
+ 		pins = "gpio46", "gpio61", "gpio63";

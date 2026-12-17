@@ -1,0 +1,8 @@
+# Fallback if x42-plugins is not installed or the LV2 host fails to load dpl:
+# copy 60-orbit-speaker-tuning.conf, delete the "limiter" node and its two links, set
+#     outputs = [ "wideL:Out" "wideR:Out" ]
+# and add a pre-gain so the boosts cannot clip (sum of the largest boosts, here about -6 dB):
+#     { type = builtin label = linear name = preL control = { "Mult" = 0.5 "Add" = 0.0 } }
+#     { type = builtin label = linear name = preR control = { "Mult" = 0.5 "Add" = 0.0 } }
+# as the first node of each channel (inputs = [ "preL:In" "preR:In" ]).
+# Louder without a limiter is not possible: it will clip on loud passages.

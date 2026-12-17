@@ -1,0 +1,103 @@
+--- a/orbit/os/devices/lenovo-tb8704/msm8953-lenovo-tb8704.dts
++++ b/orbit/os/devices/lenovo-tb8704/msm8953-lenovo-tb8704.dts
+@@ -15,6 +15,7 @@
+ /dts-v1/;
+ 
+ #include <dt-bindings/input/input.h>
++#include <dt-bindings/leds/common.h>
+ #include "msm8953.dtsi"
+ #include "pm8953.dtsi"
+ #include "pmi8950.dtsi"
+@@ -183,6 +184,25 @@
+ 		};
+ 	};
+ 
++	/*
++	 * Notification LED, green part: PMI8950 MPP2 as a current sink, switched on/off
++	 * (downstream qcom,leds@a100 / qcom,led_mpp_2: linux,name "green", mode "manual",
++	 * mode-ctrl 0x61, 20 mA). Blue (MPP4 + PWM) is &pmi8950_pwm, red is &atc_leds.
++	 */
++	leds {
++		compatible = "gpio-leds";
++
++		pinctrl-0 = <&led_green_mpp2>;
++		pinctrl-names = "default";
++
++		led-green {
++			gpios = <&pmi8950_mpps 2 GPIO_ACTIVE_HIGH>;
++			color = <LED_COLOR_ID_GREEN>;
++			function = LED_FUNCTION_STATUS;
++			default-state = "off";
++		};
++	};
++
+ 	vph_pwr: vph-pwr-regulator {
+ 		compatible = "regulator-fixed";
+ 		regulator-name = "vph_pwr";
+@@ -191,6 +211,16 @@
+ 	};
+ };
+ 
++/*
++ * Charging LED (red) on the PMI8950 charger's CHG_LED pin, software controlled
++ * (downstream pmi8950_charger: qcom,chg-led-support + qcom,chg-led-sw-controls).
++ */
++&atc_leds {
++	label = "red:charging";
++
++	status = "okay";
++};
++
+ &gpu_zap_shader {
+ 	firmware-name = "qcom/msm8953/lenovo/tb8704/a506_zap.mdt";
+ };
+@@ -335,6 +365,49 @@
+ 	status = "okay";
+ };
+ 
++/*
++ * MPP2: green LED current sink. MPP4: blue LED current sink whose on/off input is
++ * DTEST2, driven by the PMI8950 PWM channel (downstream qcom,led_mpp_4: mode-ctrl 0x60,
++ * source-sel 0xa = DTEST2; pwm@b000: qcom,dtest-line = 2, qcom,dtest-output = 2).
++ * drive-strength is the raw SINK_CTL value: current = 5 mA * (n + 1); downstream used
++ * 20 mA (n = 3). Start lower (n = 1, 10 mA).
++ */
++&pmi8950_mpps {
++	led_green_mpp2: led-green-mpp2-state {
++		pins = "mpp2";
++		function = "sink";
++		drive-strength = <1>;
++		output-low;
++	};
++
++	led_blue_mpp4: led-blue-mpp4-state {
++		pins = "mpp4";
++		function = "sink";
++		drive-strength = <1>;
++		output-low;
++		qcom,dtest = <2>;
++	};
++};
++
++&pmi8950_pwm {
++	#address-cells = <1>;
++	#size-cells = <0>;
++
++	pinctrl-0 = <&led_blue_mpp4>;
++	pinctrl-names = "default";
++
++	/* <dtest line, value> per channel (one channel) */
++	qcom,dtest = <2 2>;
++
++	status = "okay";
++
++	led@1 {
++		reg = <1>;
++		color = <LED_COLOR_ID_BLUE>;
++		function = LED_FUNCTION_STATUS;
++	};
++};
++
+ &rpm_requests {
+ 	regulators {
+ 		compatible = "qcom,rpm-pm8953-regulators";
