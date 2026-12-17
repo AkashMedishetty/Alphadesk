@@ -107,6 +107,7 @@ Window {
                     height: !host.split || !host.vertical ? host.height : (paneA ? host.cut - host.gap / 2 : host.height - host.cut - host.gap / 2)
                     visible: paneA || paneB
                     clip: host.split
+                    asynchronous: true
                     source: app && app.kind === "qml" ? app.file : (app && app.qml ? "file://" + app.qml : "")
                     onVisibleChanged: if (visible) openAnim.restart()
                     Rectangle { anchors.fill: parent; color: Theme.bg; z: -1; radius: host.split ? Theme.r : 0 }
@@ -282,6 +283,29 @@ Window {
         if (it.hasOwnProperty("cursorPosition") && !it.readOnly) return it;
         for (var i = 0; i < it.children.length; i++) { var r = findField(it.children[i]); if (r) return r; }
         return null;
+    }
+
+    // Warm-up: a few seconds after start, build each app once in the background (asynchronously,
+    // invisible) and drop it again, so first opens don't stall on compiling and image decoding.
+    property int warmIndex: 0
+    Timer {
+        id: warmTimer
+        interval: 6000
+        running: !win.firstRun
+        onTriggered: win.warmNext()
+    }
+    function warmNext() {
+        var list = Sys.apps.filter(function (a) { return a.kind === "qml"; });
+        if (warmIndex >= list.length) { warmer.source = ""; return; }
+        warmer.source = list[warmIndex++].file;
+    }
+    Loader {
+        id: warmer
+        visible: false
+        asynchronous: true
+        width: win.width
+        height: win.height
+        onStatusChanged: if (status === Loader.Ready || status === Loader.Error) { source = ""; Qt.callLater(function () { warmTimer.interval = 400; warmTimer.restart(); }); }
     }
 
     // Frame-time recorder (ORBIT_PERF=1): per scripted step, frames drawn, frames over 20 ms and the
