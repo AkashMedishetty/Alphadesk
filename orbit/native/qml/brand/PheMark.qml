@@ -32,12 +32,22 @@ Item {
         anim.restart();
     }
     function stop() { anim.stop(); preset = ""; t = 0; }
-    NumberAnimation { id: anim; target: m; property: "t"; from: 0; to: anim.duration / 1000; onFinished: m.finished() }
+    // Pauses whenever the mark is not on screen (hidden screens must cost nothing per frame).
+    NumberAnimation { id: anim; target: m; property: "t"; from: 0; to: anim.duration / 1000; paused: running && !m.visible; onFinished: m.finished() }
 
-    function poly(i) {
+    // Each stroke's visible span as a string: a stroke's geometry is rebuilt only when its span
+    // changes (in "breathe" / "pulse" only the dots move, so the strokes cost nothing per frame).
+    function span(i) { return frame ? frame[2 * i] + "," + frame[2 * i + 1] : "0,1"; }
+    readonly property string sp0: span(0)
+    readonly property string sp1: span(1)
+    readonly property string sp2: span(2)
+    readonly property string sp3: span(3)
+    readonly property string sp4: span(4)
+    property real kq: Math.round(k * 1000) / 1000
+
+    function poly(i, spanKey, scale) {
         var s = PM.M.strokes[i], pts = s.pts, n = pts.length / 2 - 1;
-        var a = 0, b = 1;
-        if (frame) { a = frame[2 * i]; b = frame[2 * i + 1]; }
+        var ab = spanKey.split(","), a = Number(ab[0]), b = Number(ab[1]), k = scale;
         if (b - a <= 1e-4) return [];
         var i0 = Math.floor(a * n), i1 = Math.ceil(b * n), out = [];
         for (var j = i0; j <= i1; j++) out.push(Qt.point(pts[2 * j] * k, pts[2 * j + 1] * k));
@@ -55,11 +65,11 @@ Item {
         Component.onCompleted: {
             try { if (Shape.CurveRenderer !== undefined) shape.preferredRendererType = Shape.CurveRenderer; } catch (e) { }
         }
-        ShapePath { strokeColor: m.color; strokeWidth: PM.M.stroke * m.k; fillColor: "transparent"; capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin; PathPolyline { path: m.poly(0) } }
-        ShapePath { strokeColor: m.color; strokeWidth: PM.M.stroke * m.k; fillColor: "transparent"; capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin; PathPolyline { path: m.poly(1) } }
-        ShapePath { strokeColor: m.color; strokeWidth: PM.M.stroke * m.k; fillColor: "transparent"; capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin; PathPolyline { path: m.poly(2) } }
-        ShapePath { strokeColor: m.color; strokeWidth: PM.M.stroke * m.k; fillColor: "transparent"; capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin; PathPolyline { path: m.poly(3) } }
-        ShapePath { strokeColor: m.color; strokeWidth: PM.M.stroke * m.k; fillColor: "transparent"; capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin; PathPolyline { path: m.poly(4) } }
+        ShapePath { strokeColor: m.color; strokeWidth: PM.M.stroke * m.k; fillColor: "transparent"; capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin; PathPolyline { path: m.poly(0, m.sp0, m.kq) } }
+        ShapePath { strokeColor: m.color; strokeWidth: PM.M.stroke * m.k; fillColor: "transparent"; capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin; PathPolyline { path: m.poly(1, m.sp1, m.kq) } }
+        ShapePath { strokeColor: m.color; strokeWidth: PM.M.stroke * m.k; fillColor: "transparent"; capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin; PathPolyline { path: m.poly(2, m.sp2, m.kq) } }
+        ShapePath { strokeColor: m.color; strokeWidth: PM.M.stroke * m.k; fillColor: "transparent"; capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin; PathPolyline { path: m.poly(3, m.sp3, m.kq) } }
+        ShapePath { strokeColor: m.color; strokeWidth: PM.M.stroke * m.k; fillColor: "transparent"; capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin; PathPolyline { path: m.poly(4, m.sp4, m.kq) } }
     }
 
     // the three dots: [x, y, sx, sy, o, center] per dot, offsets in logo units from the rest position
