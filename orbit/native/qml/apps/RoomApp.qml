@@ -5,6 +5,8 @@ import "../js/time.js" as T
 
 // Conference room display: free / in use / starting soon, the meeting on now with a countdown,
 // today's bookings, and book-now / extend / end. Meetings are hub events whose venue is the room.
+// The status panel is flat brand colour: violet when free, electric blue in use, amber when a
+// meeting is about to start. Landscape: panel left, schedule right; portrait / narrow: panel on top.
 Item {
     id: rm
     function back() { if (setup) { setup = false; return true; } return false; }
@@ -23,7 +25,10 @@ Item {
     readonly property var nextM: upcoming[0]
     readonly property bool soon: !current && !!nextM && Date.parse(nextM.startsAt) - now < 10 * 60000
     readonly property string st: current ? "busy" : soon ? "soon" : "free"
-    readonly property color stateColor: state === "busy" ? "#d9404a" : state === "soon" ? "#d99227" : "#1f9d62"
+    readonly property color stateColor: st === "busy" ? Theme.accent : st === "soon" ? Theme.warn : Theme.violet
+    // ink on the panel: warm on violet / amber (day), white on blue, night ink on the bright night amber
+    readonly property color stateInk: st === "busy" ? Theme.accentInk : st === "soon" && Theme.dark ? Theme.ink : Theme.warm
+    readonly property bool wide: width >= 640 && width > height * 1.15
     readonly property double freeUntil: nextM ? Date.parse(nextM.startsAt) : 0
 
     function book(min) {
@@ -51,59 +56,78 @@ Item {
     // ── status panel ──
     Rectangle {
         id: panel
-        width: parent.width * 0.58
-        height: parent.height
+        width: rm.wide ? parent.width * 0.56 : parent.width
+        height: rm.wide ? parent.height : Math.max(250, Math.min(parent.height * 0.56, statusCol.implicitHeight + actions.height + 96))
         color: rm.stateColor
-        Behavior on color { ColorAnimation { duration: 400 } }
+        Behavior on color { ColorAnimation { duration: Theme.slow } }
+        readonly property int pad: width >= 520 ? 40 : 24
         Column {
-            x: 40; y: 34
-            width: parent.width - 80
-            spacing: 6
+            id: statusCol
+            x: panel.pad; y: panel.pad - 6
+            width: parent.width - 2 * panel.pad
+            spacing: 8
             Row {
                 spacing: 10
-                Icon { name: "users"; size: 22; color: "#ffffff"; anchors.verticalCenter: parent.verticalCenter }
-                Txt { text: rm.room; color: "#ffffff"; font.pixelSize: Theme.tLg; font.weight: Font.DemiBold }
+                Rectangle { width: 8; height: 8; radius: 4; color: rm.st === "busy" ? rm.stateInk : Theme.blue; anchors.verticalCenter: parent.verticalCenter
+                    SequentialAnimation on scale { running: rm.st !== "free" && rm.visible; loops: Animation.Infinite; NumberAnimation { to: 1.4; duration: 700; easing.type: Easing.OutQuad } NumberAnimation { to: 1; duration: 900; easing.type: Easing.OutBounce } } }
+                MonoLabel { text: rm.room; color: rm.stateInk; opacity: 0.85; font.pixelSize: 12; anchors.verticalCenter: parent.verticalCenter }
             }
-            Item { width: 1; height: 20 }
-            Txt { text: rm.st === "busy" ? "In use" : rm.st === "soon" ? "Starting soon" : "Available"; color: "#ffffff"; font.pixelSize: 64; font.weight: Font.Bold; font.letterSpacing: -2 }
+            Item { width: 1; height: panel.width >= 520 ? 14 : 4 }
             Txt {
                 width: parent.width
-                color: Qt.rgba(1, 1, 1, 0.86)
+                text: rm.st === "busy" ? "In use" : rm.st === "soon" ? "Starting soon" : "Available"
+                color: rm.stateInk
+                font.pixelSize: panel.width >= 520 ? 64 : 48; font.weight: Font.Medium; font.letterSpacing: panel.width >= 520 ? -2.4 : -1.6
+                lines: 1
+            }
+            Txt {
+                width: parent.width
+                color: rm.stateInk
+                opacity: 0.85
                 font.pixelSize: Theme.tLg
                 lines: 2
                 text: rm.current ? rm.current.title
                      : rm.nextM ? (rm.soon ? rm.nextM.title + " at " + T.fmtTime(rm.nextM.startsAt) : "Free until " + T.fmtTime(rm.freeUntil))
                      : "Free for the rest of the day"
             }
-            Item { width: 1; height: 16 }
-            Txt {
+            Item { width: 1; height: 10; visible: !!rm.current }
+            Row {
                 visible: !!rm.current
-                text: rm.current ? T.countdown(rm.endOf(rm.current) - rm.now) + " left" : ""
-                color: "#ffffff"; font.pixelSize: 44; font.weight: Font.DemiBold
+                spacing: 12
+                Txt { id: left; text: rm.current ? T.countdown(rm.endOf(rm.current) - rm.now) : ""; color: rm.stateInk; font.family: Theme.mono; font.pixelSize: panel.width >= 520 ? 44 : 34 }
+                MonoLabel { text: "Left"; color: rm.stateInk; opacity: 0.75; anchors.baseline: left.baseline }
             }
-            Txt {
+            MonoLabel {
                 visible: !!rm.current
+                width: parent.width
                 text: rm.current ? T.fmtTime(rm.current.startsAt) + " – " + T.fmtTime(rm.endOf(rm.current)) + (rm.current.client ? " · " + rm.current.client : "") : ""
-                color: Qt.rgba(1, 1, 1, 0.8); font.pixelSize: Theme.tBase
+                color: rm.stateInk; opacity: 0.75
             }
         }
-        Row {
+        Flow {
+            id: actions
             anchors.left: parent.left
-            anchors.leftMargin: 40
+            anchors.leftMargin: panel.pad
+            anchors.right: parent.right
+            anchors.rightMargin: panel.pad
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: 30
+            anchors.bottomMargin: panel.pad - 8
             spacing: 10
             Repeater {
                 model: rm.current ? [{ t: "+15 min", f: "ext15" }, { t: "+30 min", f: "ext30" }, { t: "End now", f: "end" }]
                                   : [{ t: "Book 15 min", f: "b15" }, { t: "30 min", f: "b30" }, { t: "1 hour", f: "b60" }]
+                // capsules in the panel's ink: the first is filled, the rest are outlined
                 Rectangle {
                     required property var modelData
+                    required property int index
                     height: 56
-                    width: bt.implicitWidth + 40
-                    radius: 16
-                    color: "#ffffff"
-                    opacity: (modelData.f.indexOf("b") === 0 && rm.st === "soon" && modelData.f !== "b15") ? 0.5 : 1
-                    Txt { id: bt; anchors.centerIn: parent; text: modelData.t; color: rm.stateColor; font.pixelSize: Theme.tMd; font.weight: Font.Bold }
+                    width: bt.implicitWidth + 44
+                    radius: height / 2
+                    color: index === 0 ? rm.stateInk : "transparent"
+                    border.width: index === 0 ? 0 : 1.5
+                    border.color: rm.stateInk
+                    opacity: (modelData.f.indexOf("b") === 0 && rm.st === "soon" && modelData.f !== "b15") ? 0.4 : 1
+                    Txt { id: bt; anchors.centerIn: parent; text: modelData.t; color: index === 0 ? rm.stateColor : rm.stateInk; font.pixelSize: Theme.tMd; font.weight: Font.Medium }
                     Press {
                         onClicked: {
                             switch (modelData.f) {
@@ -122,53 +146,67 @@ Item {
     }
 
     // ── schedule panel ──
-    Rectangle {
-        x: panel.width
-        width: parent.width - panel.width
-        height: parent.height
-        color: Theme.bg
+    Flickable {
+        x: rm.wide ? panel.width : 0
+        y: rm.wide ? 0 : panel.height
+        width: parent.width - x
+        height: parent.height - y
+        clip: true
+        contentHeight: sched.implicitHeight + 48
+        boundsBehavior: Flickable.StopAtBounds
         Column {
-            x: 24; y: 26
-            width: parent.width - 48
+            id: sched
+            readonly property int pad: parent.width >= 520 ? 28 : 20
+            x: pad; y: rm.wide ? 26 : 20
+            width: parent.width - 2 * pad
             spacing: 14
             RowLayout {
                 width: parent.width
                 Column {
                     Layout.fillWidth: true
-                    Txt { text: T.fmtTime(rm.now); font.pixelSize: Theme.t2xl; font.weight: Font.DemiBold }
-                    Txt { text: T.fmtLongDate(rm.now); color: Theme.text2; font.pixelSize: Theme.tSm }
+                    spacing: 4
+                    Row {
+                        spacing: 8
+                        Txt { id: clk; text: T.fmtClock(rm.now); font.pixelSize: Theme.t2xl; font.weight: Font.Medium; font.letterSpacing: -1.2 }
+                        MonoLabel { text: T.fmtAmPm(rm.now); anchors.baseline: clk.baseline }
+                    }
+                    MonoLabel { text: T.fmtLongDate(rm.now); color: Theme.text2 }
                 }
-                Btn { kind: "ghost"; icon: "settings"; onClicked: { rm.setup = true; roomIn.text = rm.room; } }
+                Btn { Layout.alignment: Qt.AlignTop; kind: "ghost"; icon: "settings"; onClicked: { rm.setup = true; roomIn.text = rm.room; } }
             }
-            SectionHead { title: "Today in " + rm.room }
-            Repeater {
-                model: rm.today
-                Rectangle {
-                    required property var modelData
-                    readonly property bool isNow: rm.current && rm.current.id === modelData.id
-                    readonly property bool past: modelData.status === "done" || rm.endOf(modelData) <= rm.now
+            Item { width: 1; height: 2 }
+            SectionHead { title: "Today in " + rm.room; extra: rm.today.length ? String(rm.today.length) : "" }
+            Card {
+                visible: rm.today.length > 0
+                width: parent.width
+                implicitHeight: bl.implicitHeight
+                Column {
+                    id: bl
                     width: parent.width
-                    height: 58
-                    radius: 12
-                    color: isNow ? Qt.rgba(rm.stateColor.r, rm.stateColor.g, rm.stateColor.b, 0.15) : Theme.surface
-                    border.width: 1
-                    border.color: isNow ? rm.stateColor : Theme.line
-                    opacity: past ? 0.5 : 1
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 14
-                        anchors.rightMargin: 14
-                        spacing: 12
-                        Column {
-                            Layout.preferredWidth: 70
-                            Txt { text: T.fmtTime(modelData.startsAt); font.pixelSize: Theme.tSm; font.weight: Font.DemiBold }
-                            Txt { text: T.fmtTime(rm.endOf(modelData)); font.pixelSize: Theme.tXs; color: Theme.text3 }
+                    Repeater {
+                        model: rm.today
+                        Row1 {
+                            id: brow
+                            required property var modelData
+                            required property int index
+                            readonly property bool isNow: !!rm.current && rm.current.id === modelData.id
+                            readonly property bool past: modelData.status === "done" || rm.endOf(modelData) <= rm.now
+                            last: index === rm.today.length - 1
+                            tappable: false
+                            opacity: past ? 0.5 : 1
+                            Column {
+                                Layout.preferredWidth: 72
+                                spacing: 3
+                                MonoLabel { text: T.fmtTime(modelData.startsAt); color: brow.isNow ? Theme.accent : Theme.text2 }
+                                MonoLabel { text: T.fmtTime(rm.endOf(modelData)) }
+                            }
+                            Dot { visible: brow.isNow; tone: "accent"; pulse: true }
+                            Txt { Layout.fillWidth: true; text: modelData.title; lines: 2; font.pixelSize: Theme.tSm + 1; font.weight: brow.isNow ? Font.Medium : Font.Normal }
                         }
-                        Txt { Layout.fillWidth: true; text: modelData.title; lines: 2; font.pixelSize: Theme.tSm }
                     }
                 }
             }
-            Empty { visible: !rm.today.length; bare: true; text: "No bookings today. Book from the left, or ask Orbit."; icon: "events" }
+            Empty { visible: !rm.today.length; text: "No bookings today. Book a slot, or ask Orbit." }
             Btn {
                 visible: !!rm.current
                 width: parent.width

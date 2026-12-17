@@ -4,30 +4,31 @@ import Orbit
 import "../js/labels.js" as L
 import "../js/time.js" as T
 
-// client/src/components/SessionCard.svelte
+// An agent session: title and state, the last lines of its log in DM Mono, when and what it cost.
+// Working sessions show the hopping dots.
 Card {
     id: sc
     property var session
     property bool compact: false
     readonly property bool active: session.state === "running" || session.state === "starting"
     readonly property var lines: (session.recent || []).slice(compact ? -1 : -3)
-    implicitHeight: col.implicitHeight + 28
+    implicitHeight: col.implicitHeight + 32
     Column {
         id: col
-        x: 14; y: 14
-        width: sc.width - 28
-        spacing: 8
+        x: 18; y: 16
+        width: sc.width - 36
+        spacing: 10
         RowLayout {
             width: parent.width
-            spacing: 8
-            Icon { name: sc.session.source === "claude-code" ? "terminal" : "sessions"; size: 16; color: Theme.text3 }
-            Txt { Layout.fillWidth: true; text: sc.session.title; lines: 1; font.weight: Font.DemiBold; font.pixelSize: Theme.tSm + 0.5 }
+            spacing: 10
+            Icon { name: sc.session.source === "claude-code" ? "terminal" : "sessions"; size: 17; color: Theme.strong }
+            Txt { Layout.fillWidth: true; text: sc.session.title; lines: 1; font.weight: Font.Medium; font.pixelSize: Theme.tSm + 1 }
             Pill { text: sc.session.state; tone: L.SESSION_TONE[sc.session.state] || ""; dot: sc.active; pulse: sc.active }
         }
         Column {
             visible: sc.lines.length > 0
             width: parent.width
-            spacing: 2
+            spacing: 3
             Repeater {
                 model: sc.lines
                 Txt {
@@ -44,8 +45,10 @@ Card {
         }
         RowLayout {
             width: parent.width
-            Txt { Layout.fillWidth: true; text: T.relative(sc.session.updatedAt, Store.now); color: Theme.text3; font.pixelSize: Theme.tXs }
-            Txt { visible: sc.session.costUsd !== undefined && sc.session.costUsd !== null; text: "$" + Number(sc.session.costUsd || 0).toFixed(2); color: Theme.text3; font.pixelSize: Theme.tXs }
+            spacing: 10
+            DotLoader { visible: sc.active; size: 5 }
+            MonoLabel { Layout.fillWidth: true; text: T.relative(sc.session.updatedAt, Store.now) }
+            MonoLabel { visible: sc.session.costUsd !== undefined && sc.session.costUsd !== null; text: "$" + Number(sc.session.costUsd || 0).toFixed(2) }
         }
     }
     Press { onClicked: Store.go("/sessions/" + sc.session.id) }

@@ -2,11 +2,12 @@ import QtQuick
 import QtQuick.Controls.Basic
 import Orbit
 
-// "Ask Orbit or tell it what to do" (client/src/components/CommandBar.svelte).
+// "Ask Orbit, or tell it what to do": a capsule with the blue dot, like the assistant's input.
+// While focused: starters and the last few commands in a flat card below.
 Item {
     id: cb
-    implicitHeight: 52
-    height: 52
+    implicitHeight: 48
+    height: 48
     readonly property var suggestions: [
         { label: "Remind me…", text: "Remind me to " },
         { label: "What’s blocked on…", text: "What’s blocked on " },
@@ -14,6 +15,7 @@ Item {
         { label: "Run a simulation of…", text: "Run a simulation of " }
     ]
     readonly property var recent: Store.commands.slice(0, 3)
+    readonly property bool hasText: input.text.trim() !== ""
 
     function submit() {
         var t = input.text.trim();
@@ -26,22 +28,23 @@ Item {
     Rectangle {
         id: bar
         anchors.fill: parent
-        radius: Theme.r
+        radius: height / 2
         color: Theme.surface
-        border.width: 1
+        border.width: input.activeFocus ? 1.5 : 1
         border.color: input.activeFocus ? Theme.accent : Theme.line2
-        Icon { id: lead; name: "spark"; size: 20; color: Theme.accent; x: 16; anchors.verticalCenter: parent.verticalCenter }
+        Dot { id: lead; tone: "accent"; size: 9; x: 20; anchors.verticalCenter: parent.verticalCenter }
         TextField {
             id: input
             anchors.left: lead.right
-            anchors.leftMargin: 10
+            anchors.leftMargin: 12
             anchors.right: send.left
             anchors.rightMargin: 8
             anchors.verticalCenter: parent.verticalCenter
             height: parent.height
-            placeholderText: "Ask Orbit or tell it what to do"
+            placeholderText: "Ask Orbit, or tell it what to do"
             placeholderTextColor: Theme.text3
             color: Theme.text
+            font.family: Theme.sans
             font.pixelSize: 16
             background: null
             leftPadding: 0
@@ -51,32 +54,31 @@ Item {
         }
         Rectangle {
             id: send
-            width: 36; height: 36; radius: 10
+            width: 36; height: 36; radius: 18
             anchors.right: parent.right
-            anchors.rightMargin: 8
+            anchors.rightMargin: 6
             anchors.verticalCenter: parent.verticalCenter
-            color: input.text.trim() ? Theme.accent : Theme.surface3
-            Icon { anchors.centerIn: parent; name: "send"; size: 18; stroke: 2.2; color: input.text.trim() ? Theme.accentInk : Theme.text3 }
-            Press { enabled: input.text.trim() !== ""; onClicked: cb.submit() }
+            color: cb.hasText ? Theme.strong : Theme.surface2
+            Behavior on color { ColorAnimation { duration: Theme.fast } }
+            Icon { anchors.centerIn: parent; name: "send"; size: 17; stroke: 2.2; color: cb.hasText ? Theme.strongInk : Theme.text3 }
+            Press { enabled: cb.hasText; onClicked: cb.submit() }
         }
     }
 
-    // Suggestions + recent commands while focused.
-    Rectangle {
+    // Starters + recent commands while focused.
+    Card {
         visible: input.activeFocus
         anchors.top: bar.bottom
-        anchors.topMargin: 6
+        anchors.topMargin: 8
         width: parent.width
-        height: pop.implicitHeight + 24
-        radius: Theme.r
-        color: Theme.surface
-        border.width: 1
+        height: pop.implicitHeight + 32
         border.color: Theme.line2
         Column {
             id: pop
-            x: 12; y: 12
-            width: parent.width - 24
-            spacing: 8
+            x: 16; y: 16
+            width: parent.width - 32
+            spacing: 10
+            MonoLabel { text: "Start with" }
             Flow {
                 width: parent.width
                 spacing: Theme.s2
@@ -85,11 +87,12 @@ Item {
                     Chip {
                         required property var modelData
                         text: modelData.label
-                        implicitHeight: 38
+                        implicitHeight: 36
                         onClicked: { input.text = modelData.text; input.cursorPosition = input.text.length; input.forceActiveFocus(); }
                     }
                 }
             }
+            MonoLabel { visible: cb.recent.length > 0; text: "Recent"; topPadding: 4 }
             Repeater {
                 model: cb.recent
                 Item {
@@ -98,9 +101,9 @@ Item {
                     height: 40
                     Row {
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: 10
-                        Icon { name: "clock"; size: 16; color: Theme.text3; anchors.verticalCenter: parent.verticalCenter }
-                        Txt { text: modelData.text; lines: 1; width: pop.width - 30; color: Theme.text2; font.pixelSize: Theme.tSm; anchors.verticalCenter: parent.verticalCenter }
+                        spacing: 12
+                        Dot { tone: ""; size: 6; anchors.verticalCenter: parent.verticalCenter }
+                        Txt { text: modelData.text; lines: 1; width: pop.width - 20; color: Theme.text2; font.pixelSize: Theme.tSm + 1; anchors.verticalCenter: parent.verticalCenter }
                     }
                     MouseArea { anchors.fill: parent; onClicked: { input.focus = false; Store.go("/commands/" + modelData.id); } }
                 }

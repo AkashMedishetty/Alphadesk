@@ -9,7 +9,7 @@ function fmtLongDate(d) { return Qt.formatDate(toDate(d), "dddd d MMMM"); }
 function fmtWeekday(d) { return Qt.formatDate(toDate(d), "ddd"); }
 function fmtDayNum(d) { return Qt.formatDate(toDate(d), "d"); }
 function fmtMonth(d) { return Qt.formatDate(toDate(d), "MMM"); }
-function fmtClock(d) { return Qt.formatTime(toDate(d), "h:mm"); }
+function fmtClock(d) { return Qt.formatTime(toDate(d), "h:mm AP").replace(/\s*[AP]M$/i, ""); } // 12-hour, without am/pm (pair with fmtAmPm)
 function fmtAmPm(d) { return Qt.formatTime(toDate(d), "AP").toLowerCase(); }
 
 /** YYYY-MM-DD in local time. */

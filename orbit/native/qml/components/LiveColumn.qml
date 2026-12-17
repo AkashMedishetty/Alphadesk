@@ -4,7 +4,7 @@ import Orbit
 import "../js/labels.js" as L
 import "../js/time.js" as T
 
-// Right-hand "Live" column on wide screens (client/src/components/LiveColumn.svelte).
+// Right-hand "Live" column on very wide screens: approvals, agents, recent commands.
 Rectangle {
     id: lc
     color: Theme.bg2
@@ -14,7 +14,7 @@ Rectangle {
     Rectangle { width: 1; height: parent.height; color: Theme.line }
     Flickable {
         anchors.fill: parent
-        anchors.margins: 18
+        anchors.margins: 20
         contentHeight: col.implicitHeight
         clip: true
         boundsBehavior: Flickable.StopAtBounds
@@ -24,7 +24,7 @@ Rectangle {
             spacing: 22
             Row {
                 spacing: 8
-                Txt { text: "Live"; font.pixelSize: Theme.tMd; font.weight: Font.DemiBold }
+                Txt { text: "Live"; font.pixelSize: Theme.tLg; font.weight: Font.Medium; font.letterSpacing: -0.4 }
                 Pill { visible: Store.mockAI; text: "Demo AI"; tone: "accent" }
                 ConnPill { }
             }
@@ -34,14 +34,14 @@ Rectangle {
                 spacing: 10
                 SectionHead { title: "Needs approval" + (Store.pendingApprovals.length ? " · " + Store.pendingApprovals.length : ""); link: Store.pendingApprovals.length > lc.approvals.length ? "All" : ""; onLinkClicked: Store.go("/approvals") }
                 Repeater { model: lc.approvals; ApprovalCard { required property var modelData; approval: modelData } }
-                Txt { visible: !lc.approvals.length; text: "Nothing waiting on you"; color: Theme.text3; font.pixelSize: Theme.tSm }
+                Txt { visible: !lc.approvals.length; text: "Nothing waits on you."; color: Theme.text2; font.pixelSize: Theme.tSm + 1 }
             }
             Column {
                 width: parent.width
                 spacing: 10
                 SectionHead { title: "Agents"; link: "All"; onLinkClicked: Store.go("/sessions") }
                 Repeater { model: lc.sessions; SessionCard { required property var modelData; session: modelData; compact: true; width: col.width } }
-                Txt { visible: !lc.sessions.length; text: "No agents running"; color: Theme.text3; font.pixelSize: Theme.tSm }
+                Txt { visible: !lc.sessions.length; text: "No agents running."; color: Theme.text2; font.pixelSize: Theme.tSm + 1 }
             }
             Column {
                 visible: lc.commands.length > 0
@@ -54,9 +54,9 @@ Rectangle {
                         required property var modelData
                         width: col.width
                         height: 36
-                        Dot { anchors.verticalCenter: parent.verticalCenter; tone: L.isRunning(modelData) ? "accent" : modelData.state === "waiting_approval" ? "warn" : modelData.state === "done" ? "live" : modelData.state === "error" ? "urgent" : ""; pulse: L.isRunning(modelData) }
-                        Txt { x: 16; width: parent.width - 100; anchors.verticalCenter: parent.verticalCenter; text: modelData.text; lines: 1; font.pixelSize: Theme.tSm }
-                        Txt { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: L.isRunning(modelData) ? L.COMMAND_LABEL[modelData.state] : T.relative(modelData.createdAt, Store.now); color: Theme.text3; font.pixelSize: Theme.tXs }
+                        Dot { anchors.verticalCenter: parent.verticalCenter; tone: L.isRunning(modelData) ? "accent" : modelData.state === "waiting_approval" ? "warn" : modelData.state === "done" ? "strong" : modelData.state === "error" ? "urgent" : ""; pulse: L.isRunning(modelData) }
+                        Txt { x: 18; width: parent.width - 110; anchors.verticalCenter: parent.verticalCenter; text: modelData.text; lines: 1; font.pixelSize: Theme.tSm + 1 }
+                        MonoLabel { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: L.isRunning(modelData) ? L.COMMAND_LABEL[modelData.state] : T.relative(modelData.createdAt, Store.now) }
                         MouseArea { anchors.fill: parent; onClicked: Store.go("/commands/" + modelData.id) }
                     }
                 }

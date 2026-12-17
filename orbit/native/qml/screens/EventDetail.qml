@@ -16,46 +16,45 @@ Screen {
     readonly property bool isToday: ev ? ev.status === "live" || T.dayKey(ev.startsAt) === T.dayKey(Store.now) : false
     readonly property var msgs: Store.inbox.filter(function (m) { return m.eventId === s.eventId; }).slice(0, 5)
     readonly property bool twoCol: innerWidth >= 700
+    function statusTone(st) { return st === "live" ? "accent" : st === "confirmed" ? "strong" : (L.STATUS_TONE[st] || ""); }
 
     BackHead { title: s.ev ? s.ev.title : "Event"; sub: s.ev ? s.ev.client : ""; fallback: "/events" }
     Empty { visible: !s.ev; bare: true; text: "This event doesn’t exist anymore." }
 
-    Row {
+    Flow {
         visible: !!s.ev
+        width: parent.width
         spacing: 10
-        Pill { text: s.ev ? s.ev.status : ""; tone: s.ev ? (L.STATUS_TONE[s.ev.status] || "") : ""; dot: !!s.ev && s.ev.status === "live"; pulse: true; anchors.verticalCenter: parent.verticalCenter }
-        Btn { visible: s.isToday; kind: "primary"; icon: "play"; iconSize: 16; text: "Day-of mode"; onClicked: Store.go("/events/" + s.ev.id + "/live") }
+        Item { width: stPill.width; height: 44; Pill { id: stPill; text: s.ev ? s.ev.status : ""; tone: s.ev ? s.statusTone(s.ev.status) : ""; dot: !!s.ev && s.ev.status === "live"; pulse: true; anchors.verticalCenter: parent.verticalCenter } }
+        Btn { visible: s.isToday; kind: "primary"; icon: "play"; iconSize: 16; text: "Open day-of mode"; onClicked: Store.go("/events/" + s.ev.id + "/live") }
         Btn { icon: "spark"; iconSize: 16; text: "Ask Orbit"; onClicked: Store.ask("What’s the status of " + s.ev.title + "? Anything blocked?") }
     }
 
     Card {
         visible: !!s.ev
         width: parent.width
-        implicitHeight: facts.implicitHeight + 32
+        implicitHeight: facts.implicitHeight + 40
         Grid {
             id: facts
-            x: 16; y: 16
-            width: parent.width - 32
+            x: 20; y: 20
+            width: parent.width - 40
             columns: width >= 600 ? 4 : 2
-            columnSpacing: 16
-            rowSpacing: 16
+            columnSpacing: 18
+            rowSpacing: 18
             Repeater {
                 model: s.ev ? [
-                    { icon: "clock", main: T.fmtLongDate(s.ev.startsAt), sub: T.fmtTime(s.ev.startsAt) + (s.ev.endsAt ? " – " + T.fmtTime(s.ev.endsAt) : "") },
-                    { icon: "pin", main: s.ev.venue || "—", sub: "Venue" },
-                    { icon: "user", main: s.ev.client, sub: "Client" },
-                    { icon: "wallet", main: D.money(s.ev.budget, s.ev.currency), sub: "Budget" }
+                    { label: "When", main: T.fmtLongDate(s.ev.startsAt), sub: T.fmtTime(s.ev.startsAt) + (s.ev.endsAt ? " – " + T.fmtTime(s.ev.endsAt) : "") },
+                    { label: "Venue", main: s.ev.venue || "—", sub: "" },
+                    { label: "Client", main: s.ev.client, sub: "" },
+                    { label: "Budget", main: D.money(s.ev.budget, s.ev.currency), sub: "" }
                 ] : []
-                Row {
+                Column {
                     required property var modelData
                     width: (facts.width - facts.columnSpacing * (facts.columns - 1)) / facts.columns
-                    spacing: 10
-                    Icon { name: modelData.icon; size: 18; color: Theme.text3 }
-                    Column {
-                        width: parent.width - 28
-                        Txt { width: parent.width; text: modelData.main; font.weight: Font.DemiBold; font.pixelSize: Theme.tSm; lines: 2 }
-                        Txt { width: parent.width; text: modelData.sub; color: Theme.text2; font.pixelSize: Theme.tXs; lines: 1 }
-                    }
+                    spacing: 5
+                    MonoLabel { text: modelData.label }
+                    Txt { width: parent.width; text: modelData.main; font.weight: Font.Medium; font.pixelSize: Theme.tSm + 1; lines: 2 }
+                    Txt { visible: modelData.sub !== ""; width: parent.width; text: modelData.sub; color: Theme.text2; font.pixelSize: Theme.tSm; lines: 1 }
                 }
             }
         }
@@ -71,17 +70,17 @@ Screen {
             Rectangle {
                 required property var modelData
                 width: s.innerWidth
-                height: 52
-                radius: Theme.rSm
+                height: Math.max(52, issueTxt.implicitHeight + 20)
+                radius: Math.min(height / 2, Theme.rLg)
                 color: Theme.warnSoft
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: 14
-                    anchors.rightMargin: 6
-                    spacing: 10
-                    Icon { name: "alert"; size: 16; color: Theme.warn }
-                    Txt { Layout.fillWidth: true; text: modelData; lines: 2; font.pixelSize: Theme.tSm }
-                    Btn { small: true; kind: "ghost"; text: "Resolve"; onClicked: Store.ask("Help me resolve this for " + s.ev.title + ": " + modelData) }
+                    anchors.leftMargin: 20
+                    anchors.rightMargin: 8
+                    spacing: 12
+                    Dot { tone: "warn" }
+                    Txt { id: issueTxt; Layout.fillWidth: true; text: modelData; lines: 2; font.pixelSize: Theme.tSm + 1 }
+                    Btn { small: true; text: "Resolve with Orbit"; onClicked: Store.ask("Help me resolve this for " + s.ev.title + ": " + modelData) }
                 }
             }
         }
@@ -94,8 +93,8 @@ Screen {
         SectionHead { title: "Notes" }
         Card {
             width: parent.width
-            implicitHeight: notesTxt.implicitHeight + 28
-            Txt { id: notesTxt; x: 16; y: 14; width: parent.width - 32; text: s.ev ? (s.ev.notes || "") : ""; color: Theme.text2 }
+            implicitHeight: notesTxt.implicitHeight + 32
+            Txt { id: notesTxt; x: 20; y: 16; width: parent.width - 40; text: s.ev ? (s.ev.notes || "") : ""; color: Theme.text2; lineHeight: 1.15 }
         }
     }
 
@@ -106,7 +105,7 @@ Screen {
         Column {
             width: s.twoCol ? (s.innerWidth - 20) / 2 : s.innerWidth
             spacing: 10
-            SectionHead { title: "Run-sheet"; extra: s.run.filter(function (r) { return r.done; }).length + "/" + s.run.length + " done" }
+            SectionHead { title: "Run of show"; extra: s.run.filter(function (r) { return r.done; }).length + "/" + s.run.length + " done" }
             Card {
                 visible: s.run.length > 0
                 width: parent.width
@@ -124,8 +123,10 @@ Screen {
                             Column {
                                 Layout.alignment: Qt.AlignTop
                                 Layout.preferredWidth: 64
-                                Txt { text: T.fmtTime(D.runAt(modelData)); color: Theme.text2; font.pixelSize: Theme.tXs; font.weight: Font.DemiBold }
-                                Txt { visible: !!modelData.delayedMin; text: "+" + modelData.delayedMin; color: Theme.warn; font.pixelSize: Theme.tXs; font.weight: Font.DemiBold }
+                                Layout.topMargin: 3
+                                spacing: 3
+                                MonoLabel { text: T.fmtTime(D.runAt(modelData)); color: modelData.done ? Theme.text3 : Theme.accent }
+                                MonoLabel { visible: !!modelData.delayedMin; text: "+" + modelData.delayedMin + " min"; color: Theme.warn }
                             }
                             Column {
                                 Layout.fillWidth: true
@@ -140,7 +141,7 @@ Screen {
             }
             Empty {
                 visible: !s.run.length
-                text: "No run-sheet yet."
+                text: "No run of show yet."
                 Btn { small: true; text: "Draft one with Orbit"; anchors.horizontalCenter: parent.horizontalCenter; onClicked: Store.ask("Draft a run-sheet for " + s.ev.title) }
             }
         }
@@ -167,7 +168,7 @@ Screen {
                                 Txt { width: parent.width; text: modelData.name; lines: 1; font.weight: Font.Medium }
                                 Txt {
                                     width: parent.width
-                                    text: modelData.category + (modelData.rating ? " · " + "★★★★★".slice(0, modelData.rating) : "") + (modelData.notes ? " · " + modelData.notes : "")
+                                    text: modelData.category + (modelData.rating ? " · rated " + modelData.rating + "/5" : "") + (modelData.notes ? " · " + modelData.notes : "")
                                     lines: 1; color: Theme.text2; font.pixelSize: Theme.tSm
                                 }
                             }

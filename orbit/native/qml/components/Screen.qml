@@ -2,10 +2,10 @@ import QtQuick
 import QtQuick.Controls.Basic
 import Orbit
 
-// .screen: a vertical scroller with the 32 px tablet padding and a 980 px max width.
+// A vertical scroller with the tablet padding (32 px, 20 px when narrow) and a 980 px max width.
 Flickable {
     id: s
-    property int pad: width >= 640 ? Theme.s7 : Theme.s4
+    property int pad: width >= 640 ? Theme.s7 : Theme.s5
     property int gap: Theme.s6
     default property alias content: col.data
     readonly property real innerWidth: col.width

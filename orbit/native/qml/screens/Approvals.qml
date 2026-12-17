@@ -4,7 +4,8 @@ import Orbit
 import "../js/labels.js" as L
 import "../js/time.js" as T
 
-// Approvals: pending / history list; with an id, the review (master-detail on the tablet).
+// Approvals: pending / history list; with an id, the review (side by side when wide, a list →
+// review flow when narrow).
 Item {
     id: s
     property string itemId: ""
@@ -23,7 +24,7 @@ Item {
         pad: s.split ? Theme.s6 : (width >= 640 ? Theme.s7 : Theme.s4)
         gap: Theme.s4
         ScreenHead { title: "Approvals" }
-        Txt { width: parent.width; text: "Orbit prepares — you decide. Nothing goes out until you approve it."; color: Theme.text2 }
+        Txt { width: parent.width; text: "Orbit prepares. You decide. Nothing goes out until you approve it."; color: Theme.text2 }
         Row {
             spacing: Theme.s2
             Chip { text: "Pending"; badge: s.pending.length; checked: s.tab === "pending"; onClicked: s.tab = "pending" }
@@ -39,26 +40,27 @@ Item {
                 Repeater {
                     model: s.list
                     Row1 {
+                        id: arow
                         required property var modelData
                         required property int index
                         last: index === s.list.length - 1
-                        bgColor: modelData.id === s.itemId ? Theme.surface2 : "transparent"
+                        readonly property bool sel: modelData.id === s.itemId
                         onClicked: Store.go("/approvals/" + modelData.id, s.itemId !== "")
                         Rectangle {
                             Layout.alignment: Qt.AlignTop
-                            width: 34; height: 34; radius: 10; color: Theme.accentSoft
-                            Icon { anchors.centerIn: parent; name: L.APPROVAL_ICON[modelData.kind] || "approvals"; size: 18; color: Theme.accent }
+                            width: 36; height: 36; radius: 18; color: arow.sel ? Theme.strong : Theme.strongSoft
+                            Icon { anchors.centerIn: parent; name: L.APPROVAL_ICON[modelData.kind] || "approvals"; size: 18; color: arow.sel ? Theme.strongInk : Theme.strong }
                         }
                         Column {
                             Layout.fillWidth: true
-                            spacing: 2
-                            Txt { width: parent.width; text: modelData.title; lines: 1; font.weight: Font.Medium }
+                            spacing: 3
+                            Txt { width: parent.width; text: modelData.title; lines: 1; font.weight: Font.Medium; color: arow.sel ? Theme.strong : Theme.text }
                             Txt { width: parent.width; text: modelData.editableText || modelData.summary; lines: 2; color: Theme.text2; font.pixelSize: Theme.tSm }
                         }
                         Column {
                             Layout.alignment: Qt.AlignTop
                             spacing: 6
-                            Txt { anchors.right: parent.right; text: T.relative(modelData.createdAt, Store.now); color: Theme.text3; font.pixelSize: Theme.tXs }
+                            MonoLabel { anchors.right: parent.right; text: T.relative(modelData.createdAt, Store.now) }
                             Pill { anchors.right: parent.right; visible: modelData.state !== "pending"; text: modelData.state; tone: L.APPROVAL_STATE_TONE[modelData.state] || "" }
                         }
                     }
@@ -68,14 +70,14 @@ Item {
         Empty { visible: !s.list.length; icon: "approvals"; text: s.tab === "pending" ? "You’re all caught up." : "No decisions yet." }
     }
 
-    Rectangle { visible: s.split; x: master.width; width: 1; height: s.height; color: Theme.line }
+    Rectangle { visible: s.split; x: master.width; y: Theme.s5; width: 1; height: s.height - 2 * Theme.s5; color: Theme.line }
 
     Screen {
         visible: s.itemId !== ""
         x: s.split ? master.width + 1 : 0
         width: s.width - x
         height: s.height
-        pad: s.split ? Theme.s6 : Theme.s7
+        pad: s.split ? Theme.s6 : (width >= 640 ? Theme.s7 : Theme.s5)
         BackHead { visible: !s.split; title: "Approval"; fallback: "/approvals" }
         Loader {
             width: parent.width

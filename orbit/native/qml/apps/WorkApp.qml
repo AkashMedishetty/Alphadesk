@@ -43,25 +43,36 @@ Item {
         anchors.fill: parent
         visible: work.dayOfId === ""
 
-        Rail { id: rail; height: parent.height }
+        // narrow (portrait, or a split pane): a bottom tab bar; otherwise a slim rail
+        readonly property bool narrow: width < 640 && height >= 520
+
+        Rail {
+            id: rail
+            horizontal: shell.narrow
+            width: shell.narrow ? parent.width : implicitWidth
+            height: shell.narrow ? implicitHeight : parent.height
+            anchors.bottom: parent.bottom
+            z: 11
+        }
 
         Item {
             id: mainCol
-            anchors.left: rail.right
+            anchors.left: shell.narrow ? parent.left : rail.right
             anchors.right: live.visible ? live.left : parent.right
-            height: parent.height
+            anchors.top: parent.top
+            anchors.bottom: shell.narrow ? rail.top : parent.bottom
 
             CommandBar {
                 id: bar
-                x: mainCol.width >= 900 ? Theme.s7 : Theme.s6
-                y: 12
+                x: mainCol.width >= 640 ? Theme.s7 : Theme.s5
+                y: 10
                 width: mainCol.width - 2 * x
                 z: 10
             }
 
             Item {
                 anchors.top: bar.bottom
-                anchors.topMargin: 4
+                anchors.topMargin: 2
                 anchors.bottom: parent.bottom
                 width: parent.width
 

@@ -104,13 +104,15 @@ Item {
                             width: 42; height: 42
                             Rectangle {
                                 anchors.fill: parent; radius: 21
-                                color: modelData.channel === "whatsapp" ? Qt.rgba(37 / 255, 211 / 255, 102 / 255, 0.16) : modelData.channel === "email" ? Theme.accentSoft : Theme.surface3
-                                Txt { visible: !s.phoneRe.test(row.name); anchors.centerIn: parent; text: s.initials(row.name); font.weight: Font.DemiBold; font.pixelSize: Theme.tSm; color: Theme.text }
-                                Icon { visible: s.phoneRe.test(row.name); anchors.centerIn: parent; name: "user"; size: 18; color: Theme.text2 }
+                                color: modelData.unread ? Theme.strong : Theme.strongSoft
+                                Txt { visible: !s.phoneRe.test(row.name); anchors.centerIn: parent; text: s.initials(row.name); font.weight: Font.Medium; font.pixelSize: Theme.tSm; color: modelData.unread ? Theme.strongInk : Theme.strong }
+                                Icon { visible: s.phoneRe.test(row.name); anchors.centerIn: parent; name: "user"; size: 18; color: modelData.unread ? Theme.strongInk : Theme.strong }
                             }
                             Rectangle {
                                 x: 26; y: 26; width: 18; height: 18; radius: 9
                                 color: Theme.surface
+                                border.width: 1
+                                border.color: Theme.line
                                 Icon { anchors.centerIn: parent; name: L.CHANNEL_ICON[modelData.channel] || "spark"; size: 11; stroke: 2.2; color: modelData.channel === "whatsapp" ? Theme.wa : Theme.text2 }
                             }
                         }
@@ -119,8 +121,8 @@ Item {
                             spacing: 3
                             RowLayout {
                                 width: parent.width
-                                Txt { Layout.fillWidth: true; text: row.name; lines: 1; font.weight: modelData.unread ? Font.Bold : Font.Medium }
-                                Txt { text: T.relative(modelData.last.receivedAt, Store.now); color: Theme.text3; font.pixelSize: Theme.tXs }
+                                Txt { Layout.fillWidth: true; text: row.name; lines: 1; font.weight: Font.Medium; color: modelData.unread ? Theme.text : Theme.text2 }
+                                MonoLabel { text: T.relative(modelData.last.receivedAt, Store.now); color: modelData.unread ? Theme.accent : Theme.text3 }
                             }
                             Txt {
                                 width: parent.width
@@ -134,7 +136,7 @@ Item {
                                 spacing: 6
                                 topPadding: 2
                                 Pill { visible: !!modelData.triage && modelData.triage !== "fyi"; text: L.TRIAGE_LABEL[modelData.triage] || ""; tone: L.TRIAGE_TONE[modelData.triage] || "" }
-                                Pill { id: draftPill; visible: !!modelData.draftApprovalId && !!Store.approvals_[modelData.draftApprovalId] && Store.approvals_[modelData.draftApprovalId].state === "pending"; text: "Draft ready"; tone: "accent"; icon: "spark" }
+                                Pill { id: draftPill; visible: !!modelData.draftApprovalId && !!Store.approvals_[modelData.draftApprovalId] && Store.approvals_[modelData.draftApprovalId].state === "pending"; text: "Draft ready"; tone: "accent"; dot: true }
                             }
                         }
                         Badge { count: modelData.unread; accent: true }
@@ -142,7 +144,7 @@ Item {
                 }
             }
         }
-        Empty { visible: !s.shown.length; icon: "inbox"; text: "Nothing here." }
+        Empty { visible: !s.shown.length; icon: "inbox"; text: "Nothing in this view." }
     }
 
     // ── conversation ──
@@ -168,36 +170,35 @@ Item {
                 required property int index
                 width: conv.innerWidth
                 spacing: 8
-                Txt {
+                MonoLabel {
                     visible: index === 0 || T.dayKey(s.messages[index - 1].receivedAt) !== T.dayKey(modelData.receivedAt)
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: T.fmtDay(modelData.receivedAt)
-                    color: Theme.text3
-                    font.pixelSize: Theme.tXs
-                    font.weight: Font.DemiBold
+                    topPadding: 6
+                    bottomPadding: 2
                 }
                 Rectangle {
                     readonly property bool out: modelData.direction === "out"
                     anchors.right: out ? parent.right : undefined
-                    width: Math.min(parent.width * 0.78, Math.max(bodyTxt.implicitWidth, subjTxt.implicitWidth, metaRow.implicitWidth) + 28)
-                    height: bubble.implicitHeight + 20
-                    radius: 16
-                    color: out ? Theme.accentSoft : Theme.surface
+                    width: Math.min(parent.width * (conv.innerWidth < 520 ? 0.88 : 0.78), Math.max(bodyTxt.implicitWidth, subjTxt.implicitWidth, metaRow.implicitWidth) + 36)
+                    height: bubble.implicitHeight + 24
+                    radius: Math.min(height / 2, 22)
+                    color: out ? Theme.strong : Theme.surface
                     border.width: out ? 0 : 1
                     border.color: Theme.line
                     Column {
                         id: bubble
-                        x: 14; y: 10
-                        width: parent.width - 28
-                        spacing: 4
-                        Txt { id: subjTxt; visible: !!modelData.subject; width: parent.width; text: modelData.subject || ""; font.weight: Font.DemiBold; font.pixelSize: Theme.tSm }
-                        Txt { id: bodyTxt; width: Math.min(implicitWidth, parent.width); text: modelData.body; lineHeight: 1.1 }
+                        x: 18; y: 12
+                        width: parent.width - 36
+                        spacing: 5
+                        Txt { id: subjTxt; visible: !!modelData.subject; width: parent.width; text: modelData.subject || ""; font.weight: Font.Medium; font.pixelSize: Theme.tSm + 1; color: parent.parent.out ? Theme.strongInk : Theme.text }
+                        Txt { id: bodyTxt; width: Math.min(implicitWidth, parent.width); text: modelData.body; lineHeight: 1.1; color: parent.parent.out ? Theme.strongInk : Theme.text }
                         Row {
                             id: metaRow
                             anchors.right: parent.right
                             spacing: 8
                             Pill { visible: !!modelData.triage && modelData.direction === "in"; text: L.TRIAGE_LABEL[modelData.triage] || ""; tone: L.TRIAGE_TONE[modelData.triage] || "" }
-                            Txt { text: T.fmtTime(modelData.receivedAt) + (modelData.delivery ? " · " + modelData.delivery : ""); color: modelData.delivery === "failed" ? Theme.urgent : Theme.text3; font.pixelSize: Theme.tXs; anchors.verticalCenter: parent.verticalCenter }
+                            MonoLabel { text: T.fmtTime(modelData.receivedAt) + (modelData.delivery ? " · " + modelData.delivery : ""); color: modelData.delivery === "failed" ? Theme.urgent : (bubble.parent.out ? Theme.strongInk : Theme.text3); opacity: bubble.parent.out ? 0.7 : 1; anchors.verticalCenter: parent.verticalCenter }
                         }
                     }
                 }
@@ -208,9 +209,10 @@ Item {
             width: parent.width
             spacing: 10
             Row {
-                spacing: 6
-                Icon { name: "spark"; size: 13; color: Theme.accent }
-                Txt { text: "ORBIT DRAFTED A REPLY"; color: Theme.text3; font.pixelSize: Theme.tXs; font.weight: Font.DemiBold; font.letterSpacing: 1 }
+                spacing: 8
+                topPadding: 6
+                Dot { tone: "accent"; anchors.verticalCenter: parent.verticalCenter }
+                MonoLabel { text: "Orbit drafted a reply"; anchors.verticalCenter: parent.verticalCenter }
             }
             Loader {
                 width: parent.width
@@ -218,6 +220,6 @@ Item {
                 sourceComponent: Component { ApprovalCard { approval: s.draft; mode: s.draft.state === "pending" ? "full" : "compact" } }
             }
         }
-        Btn { visible: !s.draft && !!s.current; width: parent.width; icon: "spark"; text: "Draft a reply with Orbit"; onClicked: s.draftReply() }
+        Btn { visible: !s.draft && !!s.current; width: parent.width; kind: "primary"; icon: "spark"; text: "Draft a reply with Orbit"; onClicked: s.draftReply() }
     }
 }

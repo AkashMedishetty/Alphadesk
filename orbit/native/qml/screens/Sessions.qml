@@ -1,5 +1,5 @@
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Layouts
 import Orbit
 
 // Agents: active and finished sessions, total spend, "New session" sheet.
@@ -41,10 +41,10 @@ Item {
         }
         Txt {
             width: parent.width
-            text: "Long-running Claude sessions — builds, tests, simulations, research — from Orbit, your Mac or the cloud. Total spend $" + s.spend.toFixed(2)
+            text: "Long-running Claude sessions for builds, tests, simulations and research, from Orbit, your Mac or the cloud."
             color: Theme.text2
         }
-        SectionHead { title: "Active · " + s.active.length }
+        SectionHead { title: "Active · " + s.active.length; extra: "Spent $" + s.spend.toFixed(2) }
         Grid {
             visible: s.active.length > 0
             width: parent.width
@@ -52,7 +52,7 @@ Item {
             spacing: 12
             Repeater { model: s.active; SessionCard { required property var modelData; session: modelData; width: (scr.innerWidth - 12 * (parent.columns - 1)) / parent.columns } }
         }
-        Empty { visible: !s.active.length; icon: "sessions"; text: "No agents running. Start one, or ask Orbit to “run a simulation of…”." }
+        Empty { visible: !s.active.length; icon: "sessions"; text: "No agents running. Start one, or ask Orbit to run a simulation." }
         SectionHead { visible: s.past.length > 0; title: "Finished" }
         Grid {
             visible: s.past.length > 0
@@ -69,12 +69,17 @@ Item {
         onClosed: s.open = false
         Field { label: "Title"; Input { id: titleIn; placeholderText: "Seating plan for dealer meet" } }
         Field { label: "Goal"; Area { id: goalIn; rows: 5; placeholderText: "What should the agent do? Include inputs, constraints and what “done” looks like." } }
-        CheckBox {
-            id: startNow
+        RowLayout {
             width: parent.width
-            text: "Start now — I approve the cost (owner only; otherwise it waits in Approvals)"
-            contentItem: Txt { leftPadding: startNow.indicator.width + 10; text: startNow.text; color: Theme.text2; font.pixelSize: Theme.tSm; verticalAlignment: Text.AlignVCenter }
+            spacing: 14
+            Column {
+                Layout.fillWidth: true
+                spacing: 2
+                Txt { width: parent.width; text: "Start now"; font.weight: Font.Medium }
+                Txt { width: parent.width; text: "I approve the cost. Owner only; otherwise it waits in Approvals."; color: Theme.text2; font.pixelSize: Theme.tSm }
+            }
+            Toggle { id: startNow }
         }
-        Btn { width: parent.width; kind: "primary"; text: s.busy ? "Starting…" : "Start session"; enabled: !s.busy && titleIn.text.trim() !== "" && goalIn.text.trim() !== ""; onClicked: s.create() }
+        Btn { width: parent.width; kind: "primary"; text: s.busy ? "Starting" : "Start session"; enabled: !s.busy && titleIn.text.trim() !== "" && goalIn.text.trim() !== ""; onClicked: s.create() }
     }
 }
