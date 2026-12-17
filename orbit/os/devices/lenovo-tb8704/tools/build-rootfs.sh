@@ -78,7 +78,7 @@ cat > "$WORK/inside.sh" <<'INSIDE'
 #!/bin/sh
 set -eu
 ROOT=/rootfs
-apk add -q e2fsprogs e2fsprogs-extra sfdisk mtools gzip nodejs npm >/dev/null
+apk add -q e2fsprogs e2fsprogs-extra sfdisk mtools gzip nodejs npm coreutils >/dev/null
 
 # ---- build the Orbit client and hub (arm64, inside the container's own disk: fast) ----
 echo "[inside] building Orbit from $(cat /work/src/REV | cut -c1-12)"
