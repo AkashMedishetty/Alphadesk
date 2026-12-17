@@ -268,6 +268,7 @@ Window {
             if (r.indexOf("!ask:") === 0) Store.ask(r.slice(5));
             else if (r.indexOf("!theme:") === 0) Store.setTheme(r.slice(7));
             else if (r.indexOf("!app:") === 0) Sys.open(r.slice(5));
+            else if (r.indexOf("!open:") === 0) Sys.openFile(r.slice(6));
             else if (r.indexOf("!split:") === 0) Sys.openSplit(r.slice(7));
             else if (r.indexOf("!kbmode:") === 0) kb.setMode(r.slice(8));
             else if (r.indexOf("!scene:") === 0) Sys.setScene(r.slice(7));
