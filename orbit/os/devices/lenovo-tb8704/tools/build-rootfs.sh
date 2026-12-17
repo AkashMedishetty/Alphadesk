@@ -95,8 +95,8 @@ echo "[inside] firmware in modem.img: $(ls /tmp/nonhlos | sed 's/\..*//' | sort 
 for f in /tmp/nonhlos/wcnss.* /tmp/nonhlos/a506_zap.* /tmp/nonhlos/venus.* /tmp/nonhlos/adsp.*; do
 	[ -f "$f" ] && cp "$f" $DEV/
 done
-# wcn36xx / qcom_wcnss look for these default names
-cp $DEV/wcnss.* $FW/
+# qcom_wcnss and venus look for these default names at the top of /lib/firmware
+cp $DEV/wcnss.* $DEV/venus.* $FW/
 # Wi-Fi calibration (NV): the tablet's own copy on /persist (the one under
 # /system/vendor/firmware/wlan/prima is only a link to it)
 debugfs -R "dump /WCNSS_qcom_wlan_nv.bin $FW/wlan/prima/WCNSS_qcom_wlan_nv.bin" /backup/persist.img 2>/dev/null

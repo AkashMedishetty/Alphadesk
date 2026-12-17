@@ -491,9 +491,13 @@
 	status = "okay";
 };
 
-/* 802.11ac capable (WCNSS_qcom_cfg.ini gVhtChannelWidth=2) → WCN3680B */
+/*
+ * 802.11ac capable (WCNSS_qcom_cfg.ini gVhtChannelWidth=2) → WCN3680-class iris. The
+ * driver knows "qcom,wcn3680" (as msm8953-xiaomi-tissot); "qcom,wcn3680b" does not exist
+ * and made qcom-wcnss-pil fail with -EINVAL (Wi-Fi greyed out on the first Orbit OS boot).
+ */
 &wcnss_iris {
-	compatible = "qcom,wcn3680b";
+	compatible = "qcom,wcn3680";
 
 	vddxo-supply = <&pm8953_l7>;
 	vddrfa-supply = <&pm8953_l19>;

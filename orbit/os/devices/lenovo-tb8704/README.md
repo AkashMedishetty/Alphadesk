@@ -16,6 +16,7 @@ Status: **stage 1 boots on the real tablet** (2026-12-17, from RAM via `fastboot
 | Touch events (30 s live test) | ~14,800 events from taps/swipes |
 | Volume down (PON RESIN) / volume up (gpio-keys) | press events received |
 | Power key (PON) | registers as `pm8941_pwrkey`; live event test inconclusive, re-test |
+| **Full Orbit OS from microSD (stage 2c)** | **boots**: Alpine edge + Phosh, unlock PIN works, GPU (Adreno 506, Mesa) in use, 357 MB RAM used at idle, charging; Wi-Fi was greyed out (`qcom,wcn3680b` is not a known iris, fixed to `qcom,wcn3680`), Venus firmware path fixed |
 | **Display, real driver (stage 2b)** | **works**: MSM DPU + DSI + generated NT51021B driver, 1200×1920, white fill and brightness 30↔255 confirmed by eye |
 | Battery (PMI8950 FG) | 94 %, 4.396 V, 33 °C, health good, 4850 mAh design |
 | Charger (smbchg) | charging from a Mac port (CDP), up to 1.5 A, 4.40 V limit |
@@ -91,6 +92,10 @@ or already in fastboot/lk2nd), loads lk2nd and the Orbit image into RAM, waits f
 network and saves the tablet's hardware report under `~/Orbit/tb8704-port/reports/`.
 Nothing is flashed. Images before stage 2a have no `reboot-bootloader`: from those, hold
 power ~10 s once.
+
+Known limitation: with the Orbit OS microSD inserted, LineageOS hangs while restarting
+(`adb reboot bootloader` never reaches fastboot; long power press recovers). Remove the card
+for that restart, re-insert it once lk2nd is up.
 
 Known limitation: `reboot-bootloader` still lands in Android. Both restart-reason paths are
 in place and bound (PM8953 PON spare register and the IMEM word at 0x0860065c that Lenovo's
