@@ -1,17 +1,19 @@
 import QtQuick
 import Orbit
 
-// Round done-toggle (.chk).
-Rectangle {
+// Done toggle: a ring that fills with a violet dot (the dot lands with a small bounce).
+Item {
     id: c
     property bool on: false
     signal clicked()
-    width: 26
-    height: 26
-    radius: 13
-    color: on ? Theme.success : "transparent"
-    border.width: on ? 0 : 2
-    border.color: Theme.line2
-    Icon { anchors.centerIn: parent; visible: c.on; name: "check"; size: 14; stroke: 2.6; color: Theme.dark ? "#0a0c0f" : "#ffffff" }
+    width: 24
+    height: 24
+    Rectangle { anchors.fill: parent; radius: width / 2; color: "transparent"; border.width: 2; border.color: c.on ? Theme.strong : Theme.line2 }
+    Rectangle {
+        anchors.centerIn: parent
+        width: c.on ? 12 : 0; height: width; radius: width / 2
+        color: Theme.accent
+        Behavior on width { NumberAnimation { duration: Theme.med; easing.type: Easing.OutBack; easing.overshoot: 2 } }
+    }
     MouseArea { anchors.fill: parent; anchors.margins: -10; onClicked: c.clicked() }
 }

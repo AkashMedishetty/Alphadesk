@@ -129,6 +129,14 @@ QString Native::deviceUrl() const {
 
 bool Native::orbitOS() const { return qEnvironmentVariable("ORBIT_PLATFORM", "orbit-os") == QLatin1String("orbit-os"); }
 
+bool Native::gpu() const {
+#ifdef ORBIT_HAS_SHADERS
+    return qEnvironmentVariable("ORBIT_RENDERER") != QLatin1String("software");
+#else
+    return false;
+#endif
+}
+
 QString Native::timeZone() const { return QString::fromUtf8(QTimeZone::systemTimeZoneId()); }
 
 QString Native::path(const QString &key) const {

@@ -18,7 +18,7 @@ Rectangle {
     readonly property bool multiline: !!target && target.hasOwnProperty("wrapMode") && !target.hasOwnProperty("acceptableInput")
     readonly property real shownHeight: wanted ? height : 0
     height: wanted ? rows.implicitHeight + 16 : 0
-    color: Theme.dark ? "#1b1f27" : "#d4d8e0"
+    color: Theme.bg2
     visible: wanted
 
     onTargetChanged: { mode = numericOnly ? "pad" : "abc"; autoCap(); }

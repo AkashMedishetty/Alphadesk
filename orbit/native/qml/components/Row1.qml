@@ -26,5 +26,5 @@ Item {
         spacing: r.gap
     }
     Press { enabled: r.tappable && r.enabled; target: box; pressedScale: 0.985; onClicked: r.clicked(); z: -1 }
-    Rectangle { visible: !r.last; anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
+    Rectangle { visible: !r.last; anchors.bottom: parent.bottom; x: r.padH; width: parent.width - 2 * r.padH; height: 1; color: Theme.line }
 }

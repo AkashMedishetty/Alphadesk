@@ -78,7 +78,7 @@ QtObject {
     property string pin: Native.load("pin")
     property int autoLockMin: Number(Native.load("autolock") || 10)
     property bool dnd: false
-    function lock() { shade = false; switcher = false; locked = true; }
+    function lock() { shade = false; switcher = false; assistant = false; locked = true; }
     function unlock() { locked = false; }
     function setPin(p) { pin = p; Native.save("pin", p); }
     function setAutoLock(m) { autoLockMin = m; Native.save("autolock", String(m)); }

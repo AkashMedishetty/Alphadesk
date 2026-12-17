@@ -1,7 +1,7 @@
 import QtQuick
 import Orbit
 
-// .section-head: small uppercase title, optional right-hand link and extra text.
+// Section label in the production voice (DM Mono caps), optional link and extra on the right.
 Item {
     id: h
     property string title: ""
@@ -11,29 +11,21 @@ Item {
     default property alias trailing: right.data
     signal linkClicked()
     width: parent ? parent.width : 0
-    implicitHeight: 28
-    Txt {
-        text: h.title.toUpperCase()
-        color: h.titleColor
-        font.pixelSize: Theme.tXs
-        font.weight: Font.DemiBold
-        font.letterSpacing: 1
-        anchors.left: parent.left
-        anchors.top: parent.top
-        anchors.topMargin: 2
-    }
+    implicitHeight: 26
+    MonoLabel { text: h.title; color: h.titleColor; anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter }
     Row {
         id: right
         anchors.right: parent.right
-        anchors.top: parent.top
+        anchors.verticalCenter: parent.verticalCenter
         spacing: Theme.s2
-        Txt { visible: h.extra !== ""; text: h.extra; color: Theme.text3; font.pixelSize: Theme.tXs }
+        MonoLabel { visible: h.extra !== ""; text: h.extra; anchors.verticalCenter: parent.verticalCenter }
         Txt {
             visible: h.link !== ""
-            text: h.link
-            color: Theme.text2
-            font.pixelSize: Theme.tXs
-            font.weight: Font.DemiBold
+            text: h.link + " →"
+            color: Theme.accent
+            font.pixelSize: Theme.tSm
+            font.weight: Font.Medium
+            anchors.verticalCenter: parent.verticalCenter
             MouseArea { anchors.fill: parent; anchors.margins: -12; onClicked: h.linkClicked() }
         }
     }

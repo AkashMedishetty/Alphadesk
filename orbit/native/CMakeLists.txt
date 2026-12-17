@@ -25,6 +25,21 @@ qt_add_qml_module(orbit
     SOURCES src/native.h src/native.cpp src/files.h src/files.cpp src/shell.h src/shell.cpp
 )
 
+# Brand fonts (DM Sans: the kit's stand-in for Satoshi; DM Mono for production labels)
+qt_add_resources(orbit "brand"
+    PREFIX "/Orbit"
+    FILES brand/fonts/DMSans.ttf brand/fonts/DMMono-Regular.ttf brand/fonts/DMMono-Medium.ttf
+          brand/svg/phe-mark-twotone.svg brand/svg/phe-mark-twotone-reversed.svg brand/svg/phe-mark-primary.svg
+          brand/svg/phe-mark-reversed.svg brand/svg/phe-app-icon-rounded.svg brand/svg/phe-lockup-horizontal.svg
+          brand/svg/phe-lockup-horizontal-reversed.svg brand/svg/phe-lockup-stacked.svg brand/svg/phe-lockup-stacked-reversed.svg)
+
+# The goo shader (merging dots and capsules); without Qt Shader Tools the app falls back to plain shapes
+find_package(Qt6 QUIET COMPONENTS ShaderTools)
+if(Qt6ShaderTools_FOUND)
+    qt_add_shaders(orbit "shaders" PREFIX "/Orbit" FILES shaders/goo.frag)
+    target_compile_definitions(orbit PRIVATE ORBIT_HAS_SHADERS=1)
+endif()
+
 target_include_directories(orbit PRIVATE src)
 target_compile_definitions(orbit PRIVATE ORBIT_VERSION="${PROJECT_VERSION}")
 target_link_libraries(orbit PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)

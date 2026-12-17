@@ -1,36 +1,55 @@
 pragma Singleton
 import QtQuick
 
-// Orbit design tokens (client/src/app.css). "system" follows ORBIT_THEME (dark on the tablet).
+// Orbit OS design tokens — the PurpleHat brand (brand/BRIEF.md):
+//   Warm White #F4F1EB is the ground (~70%), Violet #2A0D6E is structure (~20%), Electric Blue
+//   #2563EB is the spark (~10%: dots, live, selection), Night Ink #1A1033 is text.
+// Flat colour only: no gradients, glows or soft blurs. Shapes come from the mark: round-capped
+// monoline strokes, capsules and dots. Light ("day") is the default; "dark" is night ink.
 QtObject {
     id: t
     property string pref: "system"
-    readonly property bool dark: pref === "dark" || (pref === "system" && Qt.styleHints.colorScheme !== 2)
+    readonly property bool dark: pref === "dark"
 
-    readonly property color bg: dark ? "#0a0c0f" : "#f4f5f7"
-    readonly property color bg2: dark ? "#0f1216" : "#eceef2"
-    readonly property color surface: dark ? "#14181d" : "#ffffff"
-    readonly property color surface2: dark ? "#1a1f26" : "#f3f4f7"
-    readonly property color surface3: dark ? "#232933" : "#e7eaef"
-    readonly property color line: dark ? Qt.rgba(1, 1, 1, 0.065) : Qt.rgba(16 / 255, 20 / 255, 28 / 255, 0.08)
-    readonly property color line2: dark ? Qt.rgba(1, 1, 1, 0.11) : Qt.rgba(16 / 255, 20 / 255, 28 / 255, 0.14)
-    readonly property color text: dark ? "#eef1f5" : "#0d1117"
-    readonly property color text2: dark ? "#a4adba" : "#4a5361"
-    readonly property color text3: dark ? "#8a95a5" : "#5f6876"
-    readonly property color badgeInk: dark ? "#2a0a0a" : "#ffffff"
-    readonly property color accent: dark ? "#8e9dff" : "#4157ec"
-    readonly property color accentInk: dark ? "#0a0c12" : "#ffffff"
-    readonly property color accentSoft: dark ? Qt.rgba(142 / 255, 157 / 255, 1, 0.13) : Qt.rgba(65 / 255, 87 / 255, 236 / 255, 0.1)
-    readonly property color urgent: dark ? "#ff6b6b" : "#b8282f"
-    readonly property color urgentSoft: dark ? Qt.rgba(1, 107 / 255, 107 / 255, 0.13) : Qt.rgba(220 / 255, 61 / 255, 67 / 255, 0.1)
-    readonly property color warn: dark ? "#f5be5b" : "#8a5a00"
-    readonly property color warnSoft: dark ? Qt.rgba(245 / 255, 190 / 255, 91 / 255, 0.13) : Qt.rgba(214 / 255, 150 / 255, 20 / 255, 0.13)
-    readonly property color success: dark ? "#4cd49a" : "#0e7346"
-    readonly property color successSoft: dark ? Qt.rgba(76 / 255, 212 / 255, 154 / 255, 0.13) : Qt.rgba(24 / 255, 145 / 255, 90 / 255, 0.1)
-    readonly property color overlay: dark ? Qt.rgba(3 / 255, 4 / 255, 6 / 255, 0.62) : Qt.rgba(14 / 255, 17 / 255, 23 / 255, 0.36)
-    readonly property color wa: "#25d366"
+    // ─── brand ───
+    readonly property color violet: "#2A0D6E"
+    readonly property color blue: "#2563EB"
+    readonly property color warm: "#F4F1EB"
+    readonly property color ink: "#1A1033"
 
-    // spacing (4-pt), radius, type
+    // ─── grounds and surfaces ───
+    readonly property color bg: dark ? "#120B26" : "#F4F1EB"
+    readonly property color bg2: dark ? "#170F30" : "#EEEAE2"
+    readonly property color surface: dark ? "#1E1540" : "#FBFAF7"
+    readonly property color surface2: dark ? "#271C4F" : "#EAE6DD"
+    readonly property color surface3: dark ? "#32265F" : "#E1DCD1"
+    readonly property color line: dark ? Qt.rgba(244 / 255, 241 / 255, 235 / 255, 0.08) : Qt.rgba(26 / 255, 16 / 255, 51 / 255, 0.08)
+    readonly property color line2: dark ? Qt.rgba(244 / 255, 241 / 255, 235 / 255, 0.15) : Qt.rgba(26 / 255, 16 / 255, 51 / 255, 0.15)
+
+    // ─── text ───
+    readonly property color text: dark ? "#F4F1EB" : "#1A1033"
+    readonly property color text2: dark ? "#B8B1CC" : "#5D5672"
+    readonly property color text3: dark ? "#8A82A3" : "#8C8699"
+    readonly property color badgeInk: "#FFFFFF"
+
+    // ─── roles ───
+    // "accent" is the spark (blue); "strong" is structure (violet in day, warm in night)
+    readonly property color accent: dark ? "#4F86F7" : "#2563EB"
+    readonly property color accentInk: "#FFFFFF"
+    readonly property color accentSoft: dark ? Qt.rgba(79 / 255, 134 / 255, 247 / 255, 0.18) : Qt.rgba(37 / 255, 99 / 255, 235 / 255, 0.10)
+    readonly property color strong: dark ? "#F4F1EB" : "#2A0D6E"
+    readonly property color strongInk: dark ? "#1A1033" : "#F4F1EB"
+    readonly property color strongSoft: dark ? Qt.rgba(244 / 255, 241 / 255, 235 / 255, 0.10) : Qt.rgba(42 / 255, 13 / 255, 110 / 255, 0.08)
+    readonly property color urgent: dark ? "#FF7A7A" : "#C2362F"
+    readonly property color urgentSoft: dark ? Qt.rgba(1, 122 / 255, 122 / 255, 0.14) : Qt.rgba(194 / 255, 54 / 255, 47 / 255, 0.09)
+    readonly property color warn: dark ? "#F2B65A" : "#9A5B00"
+    readonly property color warnSoft: dark ? Qt.rgba(242 / 255, 182 / 255, 90 / 255, 0.14) : Qt.rgba(196 / 255, 122 / 255, 10 / 255, 0.11)
+    readonly property color success: dark ? "#5FD39B" : "#1B7A4E"
+    readonly property color successSoft: dark ? Qt.rgba(95 / 255, 211 / 255, 155 / 255, 0.14) : Qt.rgba(27 / 255, 122 / 255, 78 / 255, 0.10)
+    readonly property color overlay: dark ? Qt.rgba(8 / 255, 5 / 255, 18 / 255, 0.6) : Qt.rgba(26 / 255, 16 / 255, 51 / 255, 0.28)
+    readonly property color wa: "#1FA855"
+
+    // ─── spacing (4-pt), radius ───
     readonly property int s1: 4
     readonly property int s2: 8
     readonly property int s3: 12
@@ -42,19 +61,30 @@ QtObject {
     readonly property int s9: 56
     readonly property int rXs: 6
     readonly property int rSm: 10
-    readonly property int r: 14
-    readonly property int rLg: 20
+    readonly property int r: 16
+    readonly property int rLg: 22
+    readonly property int rXl: 28
 
+    // ─── type: DM Sans (stand-in for Satoshi), DM Mono for production labels ───
+    readonly property string sans: "DM Sans"
+    readonly property string mono: "DM Mono"
     readonly property int t2xs: 11
     readonly property int tXs: 12
-    readonly property real tSm: 13.5
+    readonly property int tSm: 13
     readonly property int tBase: 15
     readonly property int tMd: 17
     readonly property int tLg: 20
     readonly property int tXl: 26
     readonly property int t2xl: 34
-    readonly property int t3xl: 52
-    readonly property string mono: "DejaVu Sans Mono"
+    readonly property int t3xl: 56
+
+    // ─── motion ───
+    // the dots' character: quick out, a small overshoot, settle (the brand's drop / bounce)
+    readonly property int fast: 140
+    readonly property int med: 260
+    readonly property int slow: 420
+    readonly property int easeOut: Easing.OutQuint
+    readonly property int easeSettle: Easing.OutBack
 
     function tone(name) {
         switch (name) {
@@ -62,6 +92,7 @@ QtObject {
         case "urgent": return urgent;
         case "warn": return warn;
         case "success": case "live": return success;
+        case "strong": return strong;
         default: return text2;
         }
     }
@@ -71,7 +102,8 @@ QtObject {
         case "urgent": return urgentSoft;
         case "warn": return warnSoft;
         case "success": case "live": return successSoft;
-        default: return surface3;
+        case "strong": return strongSoft;
+        default: return surface2;
         }
     }
 }

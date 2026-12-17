@@ -1,7 +1,7 @@
 import QtQuick
 import Orbit
 
-// .chip — filter / tab chip; `checked` = aria-pressed.
+// Filter / segment capsule. Selected = violet capsule with warm text (the toggle switched on).
 Rectangle {
     id: c
     property string text: ""
@@ -10,20 +10,22 @@ Rectangle {
     property string count: ""
     property bool dot: false
     signal clicked()
-    implicitHeight: 44
-    implicitWidth: row.implicitWidth + 28
-    radius: 22
-    color: checked ? Theme.text : "transparent"
+    implicitHeight: 38
+    implicitWidth: row.implicitWidth + 30
+    radius: height / 2
+    color: checked ? Theme.strong : "transparent"
     border.width: checked ? 0 : 1
     border.color: Theme.line2
+    Behavior on color { ColorAnimation { duration: Theme.fast } }
     Row {
         id: row
         anchors.centerIn: parent
-        spacing: 6
+        spacing: 7
         Dot { visible: c.dot; tone: "live"; pulse: true; anchors.verticalCenter: parent.verticalCenter }
-        Txt { text: c.text; color: c.checked ? Theme.bg : Theme.text2; font.pixelSize: Theme.tSm; font.weight: Font.Medium; anchors.verticalCenter: parent.verticalCenter }
-        Txt { visible: c.count !== ""; text: c.count; color: c.checked ? Theme.bg : Theme.text3; opacity: 0.8; font.pixelSize: Theme.tXs; anchors.verticalCenter: parent.verticalCenter }
+        Txt { text: c.text; color: c.checked ? Theme.strongInk : Theme.text2; font.pixelSize: Theme.tSm + 1; font.weight: Font.Medium; anchors.verticalCenter: parent.verticalCenter }
+        Txt { visible: c.count !== ""; text: c.count; color: c.checked ? Theme.strongInk : Theme.text3; opacity: 0.75; font.family: Theme.mono; font.pixelSize: Theme.tXs; anchors.verticalCenter: parent.verticalCenter }
         Badge { count: c.badge; anchors.verticalCenter: parent.verticalCenter }
     }
-    Press { onClicked: c.clicked() }
+    MouseArea { anchors.fill: parent; anchors.margins: -4; onClicked: c.clicked(); onPressedChanged: c.scale = pressed ? 0.96 : 1 }
+    Behavior on scale { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutBack } }
 }

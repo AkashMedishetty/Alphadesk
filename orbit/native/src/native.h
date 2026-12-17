@@ -18,6 +18,8 @@ class Native : public QObject {
     Q_PROPERTY(QString deviceUrl READ deviceUrl CONSTANT)
     Q_PROPERTY(bool orbitOS READ orbitOS CONSTANT)
     Q_PROPERTY(QString timeZone READ timeZone CONSTANT)
+    /** True when drawing on the GPU (effects such as the goo shader are available). */
+    Q_PROPERTY(bool gpu READ gpu CONSTANT)
     /** Last touch / key / mouse input (ms since epoch), for auto-lock and the night clock. */
     Q_PROPERTY(double lastInput READ lastInput NOTIFY lastInputChanged)
 
@@ -28,6 +30,7 @@ public:
     QString hubUrl() const;
     QString deviceUrl() const;
     bool orbitOS() const;
+    bool gpu() const;
     QString timeZone() const;
 
     /** Stored value for key, or "" (files under the app data dir; keys are [a-z.]+). */

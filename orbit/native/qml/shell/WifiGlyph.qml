@@ -1,20 +1,25 @@
 import QtQuick
+import QtQuick.Shapes
+import Orbit
 
-Canvas {
+// Wi-Fi as monoline arcs with round caps over a dot (the mark's stroke + dot).
+Item {
+    id: w
     property int strength: 100
-    property color color: "white"
-    width: 16; height: 12
-    onStrengthChanged: requestPaint()
-    onColorChanged: requestPaint()
-    onPaint: {
-        var c = getContext("2d");
-        c.reset();
-        var bars = strength < 0 ? 0 : strength > 66 ? 3 : strength > 33 ? 2 : 1;
-        c.lineWidth = 1.7; c.lineCap = "round";
-        for (var i = 0; i < 3; i++) {
-            c.strokeStyle = color; c.globalAlpha = i < bars ? 1 : 0.3;
-            c.beginPath(); c.arc(8, 11.5, 3 + i * 3.6, Math.PI * 1.25, Math.PI * 1.75); c.stroke();
+    property color color: Theme.text
+    width: 17; height: 13
+    readonly property int bars: strength < 0 ? 0 : strength > 66 ? 3 : strength > 33 ? 2 : 1
+    Repeater {
+        model: 3
+        Shape {
+            required property int index
+            anchors.fill: parent
+            opacity: index < w.bars ? 1 : 0.28
+            ShapePath {
+                strokeColor: w.color; strokeWidth: 1.8; fillColor: "transparent"; capStyle: ShapePath.RoundCap
+                PathAngleArc { centerX: 8.5; centerY: 12; radiusX: 3.6 + index * 3.6; radiusY: radiusX; startAngle: -135; sweepAngle: 90 }
+            }
         }
-        c.globalAlpha = 1; c.fillStyle = color; c.beginPath(); c.arc(8, 11, 1.4, 0, Math.PI * 2); c.fill();
     }
+    Rectangle { x: 7; y: 10.5; width: 3; height: 3; radius: 1.5; color: w.color }
 }

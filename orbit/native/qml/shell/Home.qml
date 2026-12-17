@@ -4,18 +4,18 @@ import Orbit
 import "../js/derive.js" as D
 import "../js/time.js" as T
 
-// Home: clock + live widgets on the left, scenes and the app grid on the right.
+// Home. Left: the day — greeting, "Next on the run of show", what waits on you, agents at work.
+// Right: scenes and apps. Bottom: the dock. Everything settles in on arrival.
 Item {
     id: home
     readonly property date nowD: new Date(Store.now)
     readonly property var needs: D.needsYou(Store.approvals, Store.inbox, Store.reminders, nowD)
-    readonly property var nextItem: {
-        var tl = D.todayTimeline(Store.events, Store.runsheet, Store.reminders, nowD);
-        for (var i = 0; i < tl.length; i++) if (!tl[i].done && Date.parse(tl[i].at) >= Store.now - 15 * 60000) return tl[i];
-        return null;
-    }
+    readonly property var timeline: D.todayTimeline(Store.events, Store.runsheet, Store.reminders, nowD)
+    readonly property var upcoming: timeline.filter(function (t) { return !t.done && Date.parse(t.at) >= Store.now - 15 * 60000; }).slice(0, 3)
     readonly property var liveEvent: Store.events.filter(function (e) { return e.status === "live"; })[0]
+    readonly property var focus2: liveEvent ? D.dayOfFocus(Store.runsheet.filter(function (r) { return r.eventId === home.liveEvent.id; }), Store.now) : null
     readonly property int agentsRunning: Store.liveSessions.length
+    readonly property var gridApps: Sys.apps.filter(function (a) { return a.id !== "settings" || true; })
     function badgeFor(id) {
         switch (id) {
         case "work": return Store.pendingApprovals.length;
@@ -25,170 +25,193 @@ Item {
         }
         return 0;
     }
+    function arrive() { r1.play(); r2.play(); r3.play(); r4.play(); r5.play(); r6.play(); }
+    onVisibleChanged: if (visible) arrive()
+    Component.onCompleted: arrive()
 
-    // ── left: clock + widgets ──
+    // ── left: the day ──
     Column {
-        id: left
-        x: 36; y: 22
-        width: Math.min(400, home.width * 0.42)
-        spacing: 14
-        Column {
-            spacing: 0
-            Txt { text: T.greeting(home.nowD) + (Store.me ? ", " + Store.me.user.name.split(" ")[0] : ""); color: "#c9cfdb"; font.pixelSize: Theme.tMd }
-            Row {
-                spacing: 8
-                Txt { id: bigClock; text: T.fmtClock(home.nowD); color: "#ffffff"; font.pixelSize: 76; font.weight: Font.Light; font.letterSpacing: -3 }
-                Txt { text: T.fmtAmPm(home.nowD); color: "#9aa3b2"; font.pixelSize: 22; anchors.baseline: bigClock.baseline }
-            }
-            Txt { text: T.fmtLongDate(home.nowD); color: "#9aa3b2"; font.pixelSize: Theme.tBase }
-        }
-        // Assistant (hidden until the redesign)
-        Glass {
-            visible: false
+        id: dayCol
+        x: 56; y: 26
+        width: 392
+        spacing: 18
+        Reveal {
+            id: r1
             width: parent.width
-            height: 58
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 10
-                anchors.rightMargin: 16
-                spacing: 10
-                ArcReactor { size: 40 }
-                Column {
-                    Layout.fillWidth: true
-                    Txt { text: "Jarvis"; color: "#bfe9ff"; font.weight: Font.DemiBold }
-                    Txt { text: "Ask, brief me, or tell me what to do"; color: "#8aa3b3"; font.pixelSize: Theme.tXs }
+            height: greet.implicitHeight
+            Column {
+                id: greet
+                spacing: 6
+                MonoLabel { text: T.fmtLongDate(home.nowD); color: Theme.text2 }
+                Txt {
+                    width: dayCol.width
+                    text: T.greeting(home.nowD) + (Store.me ? ", " + Store.me.user.name.split(" ")[0] : "") + "."
+                    font.pixelSize: 34; font.weight: Font.Medium; font.letterSpacing: -1.2
+                    lines: 2
                 }
-                Icon { name: "chevron"; size: 18; color: "#8aa3b3" }
             }
-            MouseArea { anchors.fill: parent; onClicked: Sys.assistant = true }
         }
-        // Needs you
-        Glass {
+        Reveal {
+            id: r2
+            delay: 60
             width: parent.width
-            height: 78
+            height: show.height
+            visible: !!Store.token
+            Card {
+                id: show
+                width: dayCol.width
+                height: sc.implicitHeight + 36
+                Column {
+                    id: sc
+                    x: 20; y: 18
+                    width: parent.width - 40
+                    spacing: 12
+                    RowLayout {
+                        width: parent.width
+                        Txt { Layout.fillWidth: true; text: "Next on the run of show →"; font.pixelSize: Theme.tSm + 1; color: Theme.text2 }
+                        Pill { visible: !!home.liveEvent; text: "Live"; tone: "accent"; dot: true; pulse: true }
+                    }
+                    Txt { visible: !!home.liveEvent; width: parent.width; text: home.liveEvent ? home.liveEvent.title : ""; font.pixelSize: Theme.tMd; font.weight: Font.Medium; lines: 1 }
+                    // current cue: a monoline with the dot at how far through it we are
+                    Item {
+                        visible: !!(home.focus2 && home.focus2.current)
+                        width: parent.width
+                        height: 34
+                        readonly property var cur: home.focus2 ? home.focus2.current : null
+                        readonly property real frac: cur && cur.durationMin ? Math.max(0, Math.min(1, (Store.now - D.runAt(cur)) / (cur.durationMin * 60000))) : 0.5
+                        Txt { text: parent.cur ? parent.cur.title : ""; font.pixelSize: Theme.tSm + 1; font.weight: Font.Medium; lines: 1; width: parent.width }
+                        Rectangle { y: 26; width: parent.width; height: 4; radius: 2; color: Theme.surface3 }
+                        Rectangle { y: 26; width: Math.max(4, parent.width * parent.frac); height: 4; radius: 2; color: Theme.strong }
+                        Rectangle { x: parent.width * parent.frac - 6; y: 22; width: 12; height: 12; radius: 6; color: Theme.accent }
+                    }
+                    Repeater {
+                        model: home.upcoming
+                        RowLayout {
+                            required property var modelData
+                            width: sc.width
+                            spacing: 14
+                            MonoLabel { Layout.preferredWidth: 64; text: T.fmtTime(modelData.at); color: Theme.accent; font.pixelSize: 12 }
+                            Txt { Layout.fillWidth: true; text: modelData.title; lines: 1; font.pixelSize: Theme.tSm + 1 }
+                        }
+                    }
+                    Txt { visible: !home.upcoming.length && !home.liveEvent; text: "Nothing else on the run of show today."; color: Theme.text3; font.pixelSize: Theme.tSm + 1 }
+                }
+                MouseArea { anchors.fill: parent; onClicked: home.liveEvent ? Sys.open("work", "/events/" + home.liveEvent.id + "/live") : Sys.open("work", "/") }
+            }
+        }
+        Reveal {
+            id: r3
+            delay: 120
+            width: parent.width
+            height: 84
             visible: !!Store.token
             Row {
-                anchors.fill: parent
-                anchors.margins: 6
+                spacing: 10
                 Repeater {
                     model: [
-                        { n: home.needs.approvals, label: "to approve", tone: "warn", route: "/approvals" },
-                        { n: home.needs.urgent, label: "urgent", tone: "urgent", route: "/inbox?f=urgent" },
-                        { n: home.needs.due, label: "due soon", tone: "accent", route: "/reminders" }
+                        { n: home.needs.approvals, label: "Approvals", route: "/approvals" },
+                        { n: home.needs.urgent, label: "Urgent", route: "/inbox?f=urgent" },
+                        { n: home.needs.due, label: "Due soon", route: "/reminders" }
                     ]
-                    Item {
+                    Card {
                         required property var modelData
-                        width: parent.width / 3
-                        height: parent.height
+                        width: (dayCol.width - 20) / 3
+                        height: 84
                         Column {
-                            anchors.centerIn: parent
-                            Txt { text: modelData.n; anchors.horizontalCenter: parent.horizontalCenter; font.pixelSize: 28; font.weight: Font.DemiBold; color: modelData.n ? Theme.tone(modelData.tone) : "#7d8696" }
-                            Txt { text: modelData.label; anchors.horizontalCenter: parent.horizontalCenter; font.pixelSize: Theme.tXs; color: "#b5bccb" }
+                            x: 16; y: 14
+                            spacing: 4
+                            Txt { text: modelData.n; font.pixelSize: 30; font.weight: Font.Medium; font.letterSpacing: -1; color: modelData.n ? Theme.text : Theme.text3 }
+                            Row {
+                                spacing: 6
+                                Dot { visible: modelData.n > 0; tone: "accent"; size: 6; anchors.verticalCenter: parent.verticalCenter }
+                                MonoLabel { text: modelData.label }
+                            }
                         }
-                        MouseArea { anchors.fill: parent; onClicked: Sys.open("work", modelData.route) }
+                        Press { onClicked: Sys.open("work", modelData.route) }
                     }
                 }
             }
         }
-        // Next up / live event
-        Glass {
+        Reveal {
+            id: r4
+            delay: 180
             width: parent.width
-            height: 76
+            height: 26
             visible: !!Store.token
-            Column {
-                x: 16
-                anchors.verticalCenter: parent.verticalCenter
-                width: parent.width - 32
-                spacing: 3
-                Row {
-                    spacing: 8
-                    Pill { visible: !!home.liveEvent; text: "Live"; tone: "success"; dot: true; pulse: true }
-                    Txt { text: home.liveEvent ? "" : "NEXT UP"; visible: !home.liveEvent; color: "#9aa3b2"; font.pixelSize: Theme.tXs; font.weight: Font.DemiBold; font.letterSpacing: 1 }
-                    Txt { visible: !!home.nextItem && !home.liveEvent; text: home.nextItem ? T.fmtTime(home.nextItem.at) : ""; color: "#9aa3b2"; font.pixelSize: Theme.tXs }
-                }
-                Txt {
-                    width: parent.width; lines: 1
-                    text: home.liveEvent ? home.liveEvent.title : home.nextItem ? home.nextItem.title : "Nothing else today"
-                    color: "#ffffff"; font.pixelSize: Theme.tMd; font.weight: Font.DemiBold
-                }
+            Row {
+                spacing: 12
+                DotLoader { visible: home.agentsRunning > 0; size: 6; anchors.verticalCenter: parent.verticalCenter }
+                Txt { text: home.agentsRunning ? home.agentsRunning + " agent" + (home.agentsRunning === 1 ? "" : "s") + " at work" : "No agents running"; color: Theme.text2; font.pixelSize: Theme.tSm + 1; anchors.verticalCenter: parent.verticalCenter }
+                Txt { text: "Open →"; color: Theme.accent; font.pixelSize: Theme.tSm + 1; anchors.verticalCenter: parent.verticalCenter; MouseArea { anchors.fill: parent; anchors.margins: -10; onClicked: Sys.open("agents") } }
             }
-            MouseArea {
-                anchors.fill: parent
-                onClicked: home.liveEvent ? Sys.open("work", "/events/" + home.liveEvent.id + "/live") : home.nextItem ? Sys.open("work", home.nextItem.href) : Sys.open("work", "/")
-            }
-        }
-        // Agents
-        Glass {
-            width: parent.width
-            height: 56
-            visible: !!Store.token
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 16
-                anchors.rightMargin: 16
-                spacing: 10
-                Icon { name: "sessions"; size: 18; color: "#c7b5ff" }
-                Txt { Layout.fillWidth: true; text: home.agentsRunning ? home.agentsRunning + " agent" + (home.agentsRunning === 1 ? "" : "s") + " working" : "No agents running"; color: "#e6e9f0"; font.pixelSize: Theme.tSm }
-                Dot { visible: home.agentsRunning > 0; tone: "accent"; pulse: true }
-            }
-            MouseArea { anchors.fill: parent; onClicked: Sys.open("agents") }
         }
     }
 
-    // ── right: scenes + app grid ──
+    // ── right: scenes and apps ──
     Column {
-        x: left.x + left.width + 40
-        y: 26
-        width: home.width - x - 30
-        spacing: 18
-        Txt { text: "SCENES"; color: "#9aa3b2"; font.pixelSize: Theme.tXs; font.weight: Font.DemiBold; font.letterSpacing: 1.2 }
-        Flickable {
+        id: appsCol
+        x: dayCol.x + dayCol.width + 56
+        y: 30
+        width: home.width - x - 44
+        spacing: 16
+        Reveal {
+            id: r5
+            delay: 90
             width: parent.width
-            height: 40
-            contentWidth: sceneRow.implicitWidth
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            Row {
-                id: sceneRow
-                spacing: 8
-                Repeater {
-                    model: Sys.scenes
-                    Rectangle {
-                        required property var modelData
-                        readonly property bool on: Sys.scene === modelData.id
-                        height: 40
-                        width: sr.implicitWidth + 26
-                        radius: 20
-                        color: on ? modelData.color : Qt.rgba(1, 1, 1, 0.08)
-                        border.width: on ? 0 : 1
-                        border.color: Qt.rgba(1, 1, 1, 0.12)
-                        Row {
-                            id: sr
-                            anchors.centerIn: parent
-                            spacing: 7
-                            Icon { name: modelData.icon; size: 16; color: "#ffffff"; anchors.verticalCenter: parent.verticalCenter }
-                            Txt { text: modelData.name; color: "#ffffff"; font.pixelSize: Theme.tSm; font.weight: Font.Medium; anchors.verticalCenter: parent.verticalCenter }
+            height: 64
+            Column {
+                spacing: 10
+                MonoLabel { text: "Scene" }
+                Flickable {
+                    width: appsCol.width
+                    height: 38
+                    contentWidth: sceneRow.implicitWidth
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    Row {
+                        id: sceneRow
+                        spacing: 8
+                        Repeater {
+                            model: Sys.scenes
+                            Chip { required property var modelData; text: modelData.name; checked: Sys.scene === modelData.id; onClicked: Sys.setScene(modelData.id) }
                         }
-                        MouseArea { anchors.fill: parent; onClicked: Sys.setScene(modelData.id) }
                     }
                 }
             }
         }
-        Txt { text: "APPS"; color: "#9aa3b2"; font.pixelSize: Theme.tXs; font.weight: Font.DemiBold; font.letterSpacing: 1.2 }
-        Grid {
-            columns: Math.max(3, Math.floor(parent.width / 104))
-            columnSpacing: Math.max(0, (parent.width - columns * 90) / Math.max(1, columns - 1))
-            rowSpacing: 16
-            Repeater {
-                model: Sys.apps
-                AppIcon {
-                    required property var modelData
-                    app: modelData
-                    badge: home.badgeFor(modelData.id)
-                    opacity: modelData.needsHub && !Store.token ? 0.4 : 1
-                    onClicked: Sys.open(modelData.id)
+        Reveal {
+            id: r6
+            delay: 150
+            width: parent.width
+            height: grid.height + 24
+            Column {
+                spacing: 12
+                MonoLabel { text: "Apps" }
+                Grid {
+                    id: grid
+                    width: appsCol.width
+                    columns: Math.max(3, Math.floor(width / 96))
+                    columnSpacing: Math.max(0, (width - columns * 90) / Math.max(1, columns - 1))
+                    rowSpacing: 14
+                    Repeater {
+                        model: Sys.apps
+                        AppIcon {
+                            required property var modelData
+                            app: modelData
+                            badge: home.badgeFor(modelData.id)
+                            opacity: modelData.needsHub && !Store.token ? 0.4 : 1
+                            onClicked: Sys.open(modelData.id)
+                        }
+                    }
                 }
             }
         }
+    }
+
+    Dock {
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 18
+        badgeFor: home.badgeFor
     }
 }

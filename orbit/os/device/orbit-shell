@@ -1,13 +1,24 @@
 #!/bin/sh
-# orbit-shell — the native Orbit OS shell (Qt Quick) inside the sway session. Falls back to the
-# web client in Chromium if the native binary is missing.
+# orbit-shell — the native Orbit OS shell (Qt Quick) inside the sway session. Draws on the GPU; if
+# the GPU path keeps failing to start, it falls back to software rendering. Falls back to the web
+# client in Chromium if the native binary is missing.
 export QT_QPA_PLATFORM=wayland
 export QT_WAYLAND_DISABLE_WINDOWDECORATION=1
 export QT_QPA_PLATFORMTHEME=
 export ORBIT_STATE_DIR="${HOME:-/home/orbit}/.local/share/orbit"
-# ORBIT_RENDERER=gl in /etc/orbit/shell.env tries the GPU; the default is software rendering.
 [ -r /etc/orbit/shell.env ] && . /etc/orbit/shell.env
-if [ -x /usr/local/bin/orbit ]; then
-	exec /usr/local/bin/orbit
-fi
-exec /usr/local/bin/orbit-app orbit
+[ -x /usr/local/bin/orbit ] || exec /usr/local/bin/orbit-app orbit
+fails=0
+while :; do
+	start=$(date +%s)
+	/usr/local/bin/orbit
+	code=$?
+	# a quick crash counts against the GPU path; two in a row → software rendering
+	if [ $(( $(date +%s) - start )) -lt 20 ] && [ $code -ne 0 ]; then
+		fails=$((fails + 1))
+		[ $fails -ge 2 ] && export ORBIT_RENDERER=software
+	else
+		fails=0
+	fi
+	sleep 1
+done

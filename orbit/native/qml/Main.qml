@@ -95,8 +95,8 @@ Window {
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 5
             width: 120; height: 4; radius: 2
-            color: win.onHome ? "#ffffff" : Theme.text
-            opacity: 0.35
+            color: Theme.text
+            opacity: 0.28
             z: 30
         }
 
@@ -105,7 +105,7 @@ Window {
         // Screen off: black (the panel itself is powered down by orbit-device)
         Rectangle { anchors.fill: parent; z: 120; color: "black"; visible: Sys.screenOff }
 
-        Shade { anchors.fill: parent; z: 70; visible: Sys.shade || panelMoving; property bool panelMoving: false }
+        Shade { anchors.fill: parent; z: 70 }
         Switcher { anchors.fill: parent; z: 70; visible: Sys.switcher }
 
         // ── edge gestures ──
@@ -140,8 +140,9 @@ Window {
         }
 
         NightClock { anchors.fill: parent; z: 90; visible: Sys.night && !Sys.locked }
-        Loader { anchors.fill: parent; z: 97; active: Sys.assistant; sourceComponent: Component { Jarvis { } } }
+        Assistant { anchors.fill: parent; z: 97 }
         LockScreen { anchors.fill: parent; z: 95; visible: Sys.locked && !win.firstRun }
+        Loader { anchors.fill: parent; z: 200; active: Native.env("ORBIT_BRANDTEST") === "1"; source: "BrandTest.qml" }
         Loader {
             anchors.fill: parent
             z: 98
@@ -176,7 +177,7 @@ Window {
 
     function findJarvis(it) {
         if (!it) return null;
-        if (it.hasOwnProperty("briefing")) return it;
+        if (it.hasOwnProperty("briefing") && it.visible) return it;
         for (var i = 0; i < it.children.length; i++) { var r = findJarvis(it.children[i]); if (r) return r; }
         return null;
     }

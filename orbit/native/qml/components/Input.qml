@@ -16,9 +16,9 @@ TextField {
     selectionColor: Theme.accentSoft
     selectedTextColor: Theme.text
     background: Rectangle {
-        radius: Theme.rSm
-        color: Theme.bg2
-        border.width: 1
+        radius: 14
+        color: Theme.surface
+        border.width: f.activeFocus ? 1.5 : 1
         border.color: f.activeFocus ? Theme.accent : Theme.line2
     }
 }

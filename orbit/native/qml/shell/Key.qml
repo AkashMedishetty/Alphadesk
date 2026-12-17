@@ -15,13 +15,14 @@ Rectangle {
     readonly property string shown: label === "space" ? "" : label === "⏎" ? enterLabel : (upper && label.length === 1 && !special ? label.toUpperCase() : label)
     width: unit * wide + 6 * (wide - 1)
     height: 50
-    radius: 9
-    color: ma.pressed ? (Theme.dark ? "#3a4252" : "#b9bfcb") : label === "⏎" ? Theme.accent : (label === "⇧" && (upper || caps)) ? (Theme.dark ? "#eef1f5" : "#ffffff") : special ? (Theme.dark ? "#2a303b" : "#aeb5c2") : (Theme.dark ? "#323947" : "#ffffff")
-    Rectangle { anchors.fill: parent; anchors.topMargin: 1.5; radius: parent.radius; color: "#000000"; opacity: 0.25; z: -1; y: 1.5 }
+    radius: label === "space" || label === "⏎" ? height / 2 : 12
+    color: ma.pressed ? Theme.surface3 : label === "⏎" ? Theme.strong : special ? Theme.surface2 : Theme.surface
+    border.width: label === "⏎" ? 0 : 1
+    border.color: Theme.line
     Txt {
         anchors.centerIn: parent
         text: k.label === "⇧" ? (k.caps ? "⇪" : "⇧") : k.shown
-        color: k.label === "⏎" ? Theme.accentInk : (k.label === "⇧" && (k.upper || k.caps)) ? "#0a0c0f" : Theme.text
+        color: k.label === "⏎" ? Theme.strongInk : (k.label === "⇧" && (k.upper || k.caps)) ? Theme.accent : Theme.text
         font.pixelSize: k.special ? (k.label.length > 1 && k.label !== "⏎" ? 15 : 20) : 22
         font.weight: k.special ? Font.DemiBold : Font.Normal
     }
@@ -34,7 +35,9 @@ Rectangle {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.top
         anchors.bottomMargin: 4
-        color: Theme.dark ? "#454e60" : "#ffffff"
+        color: Theme.surface
+        border.width: 1
+        border.color: Theme.line2
         z: 5
         Txt { anchors.centerIn: parent; text: k.shown; font.pixelSize: 32; color: Theme.text }
     }

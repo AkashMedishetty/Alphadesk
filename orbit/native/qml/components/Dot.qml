@@ -1,17 +1,20 @@
 import QtQuick
 import Orbit
 
+// The brand dot. `pulse` breathes it (scale, not glow).
 Rectangle {
-    property string tone: ""
+    id: d
+    property string tone: "accent"
     property bool pulse: false
-    width: 8
-    height: 8
-    radius: 4
+    property int size: 8
+    width: size
+    height: size
+    radius: size / 2
     color: tone === "" ? Theme.text3 : Theme.tone(tone)
-    SequentialAnimation on opacity {
-        running: pulse
+    SequentialAnimation on scale {
+        running: d.pulse && d.visible
         loops: Animation.Infinite
-        NumberAnimation { to: 0.35; duration: 800; easing.type: Easing.InOutSine }
-        NumberAnimation { to: 1; duration: 800; easing.type: Easing.InOutSine }
+        NumberAnimation { to: 1.35; duration: 700; easing.type: Easing.OutQuad }
+        NumberAnimation { to: 1; duration: 900; easing.type: Easing.OutBounce }
     }
 }
