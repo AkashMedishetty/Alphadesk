@@ -45,10 +45,16 @@ Item {
     }
 
     Shape {
+        id: shape
         anchors.fill: parent
-        layer.enabled: Native.gpu
+        // Anti-aliasing: Qt's GPU curve renderer where available (Qt 6.6+, the tablet). Multisampled
+        // layers stall freedreno, so they are opt-in only (ORBIT_MSAA_LAYERS=1).
+        layer.enabled: Native.gpu && Native.env("ORBIT_MSAA_LAYERS") === "1"
         layer.samples: 4
         layer.smooth: true
+        Component.onCompleted: {
+            try { if (Shape.CurveRenderer !== undefined) shape.preferredRendererType = Shape.CurveRenderer; } catch (e) { }
+        }
         ShapePath { strokeColor: m.color; strokeWidth: PM.M.stroke * m.k; fillColor: "transparent"; capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin; PathPolyline { path: m.poly(0) } }
         ShapePath { strokeColor: m.color; strokeWidth: PM.M.stroke * m.k; fillColor: "transparent"; capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin; PathPolyline { path: m.poly(1) } }
         ShapePath { strokeColor: m.color; strokeWidth: PM.M.stroke * m.k; fillColor: "transparent"; capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin; PathPolyline { path: m.poly(2) } }

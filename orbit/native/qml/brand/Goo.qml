@@ -15,7 +15,7 @@ Item {
 
     Loader {
         anchors.fill: parent
-        active: Native.gpu
+        active: Native.gpu && Native.env("ORBIT_NO_GOO") !== "1"
         sourceComponent: Component {
             ShaderEffect {
                 property size size: Qt.size(width, height)
@@ -34,7 +34,7 @@ Item {
         }
     }
     Repeater {
-        model: Native.gpu ? [] : g.shapes
+        model: Native.gpu && Native.env("ORBIT_NO_GOO") !== "1" ? [] : g.shapes
         Rectangle {
             required property var modelData
             readonly property real len: Math.sqrt(Math.pow(modelData.x2 - modelData.x1, 2) + Math.pow(modelData.y2 - modelData.y1, 2))
