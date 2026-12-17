@@ -40,13 +40,17 @@ read -r answer
 [ "$answer" = yes ] || die "cancelled"
 
 log "writing (about 2-4 minutes)…"
-tablet "rm -f /tmp/flash.done; (nc -l -p $PORT | gunzip | dd of=/dev/mmcblk1 bs=4M 2>/tmp/flash.err; sync; echo ok > /tmp/flash.done) > /dev/null 2>&1 &" 2
-sleep 2
-nc -w 5 "$TABLET_IP" "$PORT" < "$IMG"
+# setsid: the receiver must outlive the telnet session that starts it
+tablet "rm -f /tmp/flash.done /tmp/flash.err; setsid sh -c 'nc -l -p $PORT | gunzip | dd of=/dev/mmcblk1 bs=4M 2>/tmp/flash.err; sync; echo ok > /tmp/flash.done' </dev/null >/dev/null 2>&1 &" 2
+listening="$(tablet "ps | grep -c '[n]c -l -p $PORT'" 1 | tail -1)"
+[ "${listening:-0}" -ge 1 ] || die "the tablet's receiver did not start; nothing was written"
+# macOS nc exits non-zero when -w closes the idle connection: the tablet's done marker decides
+nc -w 5 "$TABLET_IP" "$PORT" < "$IMG" || true
 for i in $(seq 1 120); do
 	[ "$(tablet 'cat /tmp/flash.done 2>/dev/null' 1)" = ok ] && break
 	sleep 2
 done
+[ "$(tablet 'cat /tmp/flash.done 2>/dev/null' 1)" = ok ] || die "the write did not finish (see /tmp/flash.err on the tablet)"
 log "dd: $(tablet 'tail -2 /tmp/flash.err' 1 | tr '\n' ' ')"
 
 log "verifying: reading the card back on the tablet…"
