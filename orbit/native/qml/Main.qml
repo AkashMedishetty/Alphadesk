@@ -56,6 +56,7 @@ Window {
         Wallpaper { anchors.fill: parent }
 
         Home {
+            opacity: assistant.covering ? 0 : 1
             anchors.top: bar.bottom
             anchors.bottom: parent.bottom
             width: parent.width
@@ -65,6 +66,7 @@ Window {
         // Running apps (kept alive); the one on screen is visible.
         Item {
             id: host
+            opacity: assistant.covering ? 0 : 1
             anchors.top: bar.bottom
             anchors.bottom: parent.bottom
             width: parent.width
@@ -216,7 +218,7 @@ Window {
         }
 
         NightClock { anchors.fill: parent; z: 90; visible: Sys.night && !Sys.locked }
-        Assistant { anchors.fill: parent; z: 97 }
+        Assistant { id: assistant; anchors.fill: parent; z: 97 }
         LockScreen { anchors.fill: parent; z: 95; visible: Sys.locked && !win.firstRun }
         // Orbit Drop: a nearby device asking to send, wherever you are (apps/drop, shell/DropPrompt)
         DropPrompt { anchors.fill: parent; z: 96; enabled: !win.firstRun }

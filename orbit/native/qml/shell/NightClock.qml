@@ -9,9 +9,10 @@ Rectangle {
     color: Theme.ink
     property double now: Date.now()
     readonly property int clockSize: Math.max(96, Math.min(160, Math.min(width / 4.2, height / 3.2)))
-    onVisibleChanged: if (visible) { mark.play("breathe", true); drift(); }
+    onVisibleChanged: if (visible) { mark.play("breathe", false); drift(); }
     function drift() {
         nc.now = Date.now();
+        mark.play("breathe", false);
         col.x = 40 + Math.random() * Math.max(0, nc.width - col.width - 80);
         col.y = 40 + Math.random() * Math.max(0, nc.height - col.height - 80);
     }

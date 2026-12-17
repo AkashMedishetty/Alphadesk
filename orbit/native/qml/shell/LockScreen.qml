@@ -21,7 +21,7 @@ Item {
         for (var i = 0; i < tl.length; i++) if (!tl[i].done && Date.parse(tl[i].at) >= Store.now - 10 * 60000) return tl[i];
         return null;
     }
-    onVisibleChanged: if (visible) { askPin = false; entered = ""; drag = 0; leaving = false; content.y = 0; content.opacity = 1; mark.play("breathe", true); }
+    onVisibleChanged: if (visible) { askPin = false; entered = ""; drag = 0; leaving = false; content.y = 0; content.opacity = 1; mark.play("breathe", false); }
 
     function release() {
         if (drag > 120) {
@@ -55,7 +55,7 @@ Item {
             x: Sys.portrait ? 48 : 64
             y: Sys.portrait ? 72 : 64
             spacing: 0
-            PheMark { id: mark; width: 112; Component.onCompleted: play("breathe", true) }
+            PheMark { id: mark; width: 112; Component.onCompleted: play("breathe", false) }
             Item { width: 1; height: 30 }
             MonoLabel { text: T.fmtLongDate(lk.nowD); color: Theme.text2; font.pixelSize: 12 }
             Row {

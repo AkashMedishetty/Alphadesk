@@ -15,6 +15,8 @@ Item {
     id: orb
     property var thread: []
     readonly property bool open: Sys.assistant
+    /** Fully open and settled: everything underneath is hidden, so frames draw only the sheet. */
+    readonly property bool covering: open && sheet.y <= height - sheet.height + 0.5
     visible: open || sheet.y < height
     readonly property date nowD: new Date(Store.now)
     readonly property var live: Store.events.filter(function (e) { return e.status === "live"; })[0]
@@ -43,7 +45,7 @@ Item {
         if (open) { face.play("drop"); Qt.callLater(function () { input.forceActiveFocus(); }); }
         else input.focus = false;
     }
-    onWorkingChanged: working ? face.play("dot-run", true) : face.play("breathe", true)
+    onWorkingChanged: working ? face.play("dot-run", true) : face.play("breathe", false)
 
     function close() { Sys.assistant = false; }
     function ask(text) {
@@ -104,7 +106,7 @@ Item {
             x: 30; y: 24
             width: parent.width - 60
             spacing: 18
-            PheMark { id: face; Layout.preferredWidth: 88; width: 88; Component.onCompleted: play("breathe", true) }
+            PheMark { id: face; Layout.preferredWidth: 88; width: 88; Component.onCompleted: play("breathe", false) }
             Column {
                 Layout.fillWidth: true
                 spacing: 4
