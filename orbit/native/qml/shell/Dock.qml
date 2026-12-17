@@ -4,7 +4,7 @@ import Orbit
 // The dock: one capsule holding favourite apps and "Ask Orbit" (a capsule with the blue dot).
 Rectangle {
     id: dk
-    property var favourites: ["work", "inbox", "agents", "room", "whatsapp"]
+    property var favourites: ["work", "claude", "inbox", "agents", "whatsapp"]
     property var badgeFor: function (id) { return 0; }
     height: 72
     width: row.implicitWidth + 24

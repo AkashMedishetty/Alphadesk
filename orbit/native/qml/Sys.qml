@@ -34,6 +34,8 @@ QtObject {
         { id: "calculator", name: "Calculator", icon: "plus", kind: "qml", file: "apps/CalculatorApp.qml" },
         { id: "terminal", name: "Terminal", icon: "terminal", kind: "qml", file: "apps/TerminalApp.qml" },
         { id: "store", name: "App Store", icon: "devices", kind: "qml", file: "apps/StoreApp.qml" },
+        { id: "claude", name: "Claude", icon: "spark", kind: "web", url: "https://claude.ai/" },
+        { id: "chatgpt", name: "ChatGPT", icon: "sms", kind: "web", url: "https://chatgpt.com/" },
         { id: "youtube", name: "YouTube", icon: "play", kind: "web", url: "https://www.youtube.com/" },
         { id: "instagram", name: "Instagram", icon: "screen", kind: "web", url: "https://www.instagram.com/" }
     ]
