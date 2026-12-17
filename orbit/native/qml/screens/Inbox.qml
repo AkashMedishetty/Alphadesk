@@ -97,6 +97,12 @@ Item {
                         required property var modelData
                         required property int index
                         readonly property string name: s.threadName(modelData)
+                        // Plain booleans from the data, never a child's `visible`:
+                        // a child's visible reads false while its parent is hidden,
+                        // so a Row bound to it could never come back.
+                        readonly property bool showTriage: !!modelData.triage && modelData.triage !== "fyi"
+                        readonly property var draft: modelData.draftApprovalId ? Store.approvals_[modelData.draftApprovalId] : null
+                        readonly property bool showDraft: !!draft && draft.state === "pending"
                         last: index === s.shown.length - 1
                         onClicked: Store.go("/inbox/" + encodeURIComponent(modelData.key))
                         Item {
@@ -132,11 +138,11 @@ Item {
                                 font.pixelSize: Theme.tSm
                             }
                             Row {
-                                visible: (modelData.triage && modelData.triage !== "fyi") || draftPill.visible
+                                visible: row.showTriage || row.showDraft
                                 spacing: 6
                                 topPadding: 2
-                                Pill { visible: !!modelData.triage && modelData.triage !== "fyi"; text: L.TRIAGE_LABEL[modelData.triage] || ""; tone: L.TRIAGE_TONE[modelData.triage] || "" }
-                                Pill { id: draftPill; visible: !!modelData.draftApprovalId && !!Store.approvals_[modelData.draftApprovalId] && Store.approvals_[modelData.draftApprovalId].state === "pending"; text: "Draft ready"; tone: "accent"; dot: true }
+                                Pill { visible: row.showTriage; text: L.TRIAGE_LABEL[modelData.triage] || ""; tone: L.TRIAGE_TONE[modelData.triage] || "" }
+                                Pill { visible: row.showDraft; text: "Draft ready"; tone: "accent"; dot: true }
                             }
                         }
                         Badge { count: modelData.unread; accent: true }
