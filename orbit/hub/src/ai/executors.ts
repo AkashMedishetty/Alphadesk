@@ -22,14 +22,29 @@ function finalText(approval: Approval, editedText: string | undefined, fallbackK
 
 function recordOutbound(
   ctx: HubContext,
-  m: { channel: Channel; to: string; subject?: string; body: string; threadKey: string; eventId?: ID; vendorId?: ID },
+  m: {
+    channel: Channel;
+    to: string;
+    cc?: string;
+    from?: string;
+    subject?: string;
+    body: string;
+    threadKey: string;
+    eventId?: ID;
+    vendorId?: ID;
+    externalId?: string;
+    attachments?: number;
+  },
 ): void {
   ctx.store.put('inbox', {
     channel: m.channel,
     direction: 'out',
-    from: 'Orbit',
+    from: m.from ?? 'Orbit',
     to: m.to,
+    cc: m.cc,
     subject: m.subject,
+    externalId: m.externalId,
+    attachments: m.attachments,
     body: m.body,
     threadKey: m.threadKey,
     eventId: m.eventId,
@@ -68,6 +83,32 @@ export function registerExecutors(ctx: HubContext, orchestrator: () => Orchestra
     const vendorId = str(approval.payload.vendorId);
     const threadKey = str(approval.payload.threadKey) ?? `email:${to.toLowerCase()}`;
     const mail = ctx.integrations.email;
+    if (mail?.enabled && mail.sendMail) {
+      // IMAP/SMTP: Cc, threading headers and forwarded attachments; the Message-ID becomes the
+      // recorded message's externalId so the Sent-folder sync recognises it.
+      const cc = str(approval.payload.cc);
+      const sent = await mail.sendMail({
+        to,
+        cc,
+        subject,
+        body,
+        inReplyTo: str(approval.payload.inReplyTo),
+        forwardOf: str(approval.payload.forwardOf),
+      });
+      recordOutbound(ctx, {
+        channel: 'email',
+        to,
+        cc,
+        from: sent.from,
+        subject,
+        body,
+        threadKey: sent.threadKey ?? threadKey,
+        eventId,
+        vendorId,
+        externalId: sent.messageId,
+      });
+      return `Sent email to ${to}${cc ? ` (cc ${cc})` : ''}`;
+    }
     if (mail?.enabled) {
       const { messageId } = await mail.send(to, subject, body);
       recordOutbound(ctx, { channel: 'email', to, subject, body, threadKey, eventId, vendorId });

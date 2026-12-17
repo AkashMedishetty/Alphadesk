@@ -12,6 +12,7 @@ import type {
   CommandStep,
   HelperAction,
   ID,
+  InboxMessage,
   Notice,
   SessionLogLine,
 } from '../../shared/protocol.ts';
@@ -29,8 +30,17 @@ export interface Config {
   /** `allowUnsigned` (WHATSAPP_ALLOW_UNSIGNED=1, dev only) accepts webhook POSTs without WHATSAPP_APP_SECRET. */
   whatsapp?: { token: string; phoneNumberId: string; verifyToken: string; appSecret?: string; allowUnsigned?: boolean };
   google?: { clientId: string; clientSecret: string; refreshToken: string; calendarId?: string };
+  /** IMAP/SMTP mail account from env (ORBIT_MAIL_*). An account set on a device (PUT /api/mail/account) wins. */
+  mail?: MailServerConfig;
   setupSecret: string; // required for /api/bootstrap
   monthlyBudgetUsd?: number; // soft cap; AI refuses new work beyond it
+}
+
+export interface MailServerConfig {
+  /** "Name <address>" or a bare address. */
+  from: string;
+  imap: { host: string; port: number; secure: boolean; user: string; pass: string };
+  smtp: { host: string; port: number; secure: boolean; user: string; pass: string };
 }
 
 /** Typed CRUD over the synced collections. Every write broadcasts an upsert/remove to clients. */
@@ -124,6 +134,19 @@ export interface IntegrationRegistry {
     enabled: boolean;
     send(to: string, subject: string, body: string): Promise<{ messageId: string }>;
     search(query: string, max?: number): Promise<Array<{ id: string; from: string; subject: string; snippet: string; date: string }>>;
+    /**
+     * Richer send (IMAP/SMTP): Cc, threading (`inReplyTo` = the inbox message id being answered) and
+     * forwarding (`forwardOf` = a message ref whose attachments are carried over). Returns the Message-ID
+     * (recorded as the outbound InboxMessage's externalId), its thread and the From used.
+     * ONLY called by the approval executor.
+     */
+    sendMail?(m: { to: string; cc?: string; subject: string; body: string; inReplyTo?: string; forwardOf?: string }): Promise<{
+      messageId: string;
+      threadKey?: string;
+      from?: string;
+    }>;
+    /** Mirrors Orbit's read state to the provider (\Seen). Core calls it after PATCH /api/inbox/:id {read}. */
+    setRead?(message: InboxMessage, read: boolean): Promise<void>;
   };
   calendar?: {
     enabled: boolean;

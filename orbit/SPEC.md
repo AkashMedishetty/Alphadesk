@@ -13,7 +13,7 @@ let the hub reach your computers. **Orbit OS** is a minimal Linux image that boo
 | `hub/src/context.ts` | everyone (change = cross-team) | Seam between hub core and plug-in modules |
 | `hub/src/core/**`, `hub/src/index.ts`, `hub/src/util/**` | hub-core | HTTP, WS, SQLite store, auth/pairing, approvals, scheduler, push, helpers bridge, static client serving |
 | `hub/src/ai/**` | ai | Claude orchestrator (command bar), tools, triage, Managed Agents sessions, mock AI |
-| `hub/src/integrations/**` | integrations | WhatsApp Business Cloud API, Gmail, Google Calendar, webhooks |
+| `hub/src/integrations/**` | integrations | WhatsApp Business Cloud API, Gmail, Google Calendar, IMAP/SMTP mail, webhooks |
 | `client/**` | client | Svelte 5 + Vite PWA, the UI |
 | `helper/**` | helper | Node desktop helper for macOS / Windows / Linux |
 | `os/**` | os | Orbit OS image (postmarketOS-based kiosk), Android fallback kiosk notes |
@@ -35,7 +35,7 @@ change to `shared/protocol.ts` / `hub/src/context.ts` and say so in your report.
 
 ## Env (hub)
 
-`PORT` (8787) · `ORBIT_DATA_DIR` (./data) · `ORBIT_PUBLIC_URL` · `TZ` · `ORBIT_SETUP_SECRET` (required for first-run bootstrap; dev default printed to console) · `ANTHROPIC_API_KEY` · `ORBIT_MODEL` (claude-opus-5-5) · `ORBIT_MANAGED_AGENT_ID` · `ORBIT_MANAGED_ENV_ID` · `ORBIT_MONTHLY_BUDGET_USD` · `WHATSAPP_TOKEN` · `WHATSAPP_PHONE_NUMBER_ID` · `WHATSAPP_VERIFY_TOKEN` · `WHATSAPP_APP_SECRET` · `WHATSAPP_ALLOW_UNSIGNED` (dev only) · `GOOGLE_CLIENT_ID` · `GOOGLE_CLIENT_SECRET` · `GOOGLE_REFRESH_TOKEN` · `GOOGLE_CALENDAR_ID`
+`PORT` (8787) · `ORBIT_DATA_DIR` (./data) · `ORBIT_PUBLIC_URL` · `TZ` · `ORBIT_SETUP_SECRET` (required for first-run bootstrap; dev default printed to console) · `ANTHROPIC_API_KEY` · `ORBIT_MODEL` (claude-opus-5-5) · `ORBIT_MANAGED_AGENT_ID` · `ORBIT_MANAGED_ENV_ID` · `ORBIT_MONTHLY_BUDGET_USD` · `WHATSAPP_TOKEN` · `WHATSAPP_PHONE_NUMBER_ID` · `WHATSAPP_VERIFY_TOKEN` · `WHATSAPP_APP_SECRET` · `WHATSAPP_ALLOW_UNSIGNED` (dev only) · `GOOGLE_CLIENT_ID` · `GOOGLE_CLIENT_SECRET` · `GOOGLE_REFRESH_TOKEN` · `GOOGLE_CALENDAR_ID` · `ORBIT_MAIL_IMAP_HOST/PORT/USER/PASS/TLS` · `ORBIT_MAIL_SMTP_HOST/PORT/USER/PASS` · `ORBIT_MAIL_FROM`
 
 ## Boot order (hub/src/index.ts)
 

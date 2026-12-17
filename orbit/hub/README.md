@@ -6,7 +6,7 @@ client. Runs happily on a $5 VPS, a Raspberry Pi, or your Mac.
 
 - Node 22, TypeScript run directly with `tsx` (no build step), `node:sqlite` (no native deps).
 - Plug-in modules: `src/ai` (Claude orchestrator, mock AI when no key) and `src/integrations`
-  (WhatsApp, Gmail, Calendar). Both talk to core only through `src/context.ts`.
+  (WhatsApp, Gmail, Calendar, IMAP/SMTP mail). Both talk to core only through `src/context.ts`.
 
 ## Run
 
@@ -49,6 +49,7 @@ See [`.env.example`](./.env.example). Summary:
 | `ORBIT_MANAGED_AGENT_ID`, `ORBIT_MANAGED_ENV_ID` | — | long-running agent sessions |
 | `ORBIT_MONTHLY_BUDGET_USD` | — | soft cap for AI spend |
 | `WHATSAPP_*`, `GOOGLE_*` | — | each integration enables itself when configured |
+| `ORBIT_MAIL_*` | — | IMAP/SMTP mail (or set it up on the tablet: Mail app; see `docs/integrations.md`) |
 
 Secrets are only read from env / the data dir; they are never logged or sent to clients.
 

@@ -804,7 +804,7 @@ describe('Disabled integrations', () => {
     expect(r.email?.enabled).toBe(false);
     expect(r.calendar?.enabled).toBe(false);
     await expect(r.whatsapp!.send('+919876543210', 'hi')).rejects.toThrow(/WhatsApp is not configured.*WHATSAPP_TOKEN/);
-    await expect(r.email!.send('a@b.co', 's', 'b')).rejects.toThrow(/Gmail is not configured/);
+    await expect(r.email!.send('a@b.co', 's', 'b')).rejects.toThrow(/Email is not configured/);
     await expect(r.email!.search('x')).rejects.toThrow(/not configured/);
     await expect(r.calendar!.list('a', 'b')).rejects.toThrow(/Google Calendar is not configured/);
     await expect(r.calendar!.create({ title: 't', start: 'a', end: 'b' })).rejects.toThrow(/not configured/);

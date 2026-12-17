@@ -13,6 +13,7 @@ import type { ID } from '../../../shared/protocol.ts';
 import type { CreateIntegrations, HubContext, IntegrationRegistry, Logger } from '../context.ts';
 import { createCalendar, createGmail, GoogleAuth, type GmailModule } from './google.ts';
 import { errorMessage, NotConfiguredError, realSleep, redact, type FetchLike, type HttpDeps } from './http.ts';
+import { createMail, type MailModule, type MailModuleOptions } from './mail.ts';
 import { createWhatsApp, WEBHOOK_PATH, type WhatsAppModule } from './whatsapp.ts';
 
 export const GMAIL_POLL_MS = 2 * 60 * 1000;
@@ -22,6 +23,8 @@ export interface IntegrationsOptions {
   sleep?: (ms: number) => Promise<void>;
   /** Gmail poll interval (default 2 min). */
   gmailPollMs?: number;
+  /** IMAP/SMTP mail: backends (tests swap in fakes), poll interval. */
+  mail?: MailModuleOptions;
 }
 
 export interface IntegrationsHandle extends ReturnType<CreateIntegrations> {
@@ -29,6 +32,7 @@ export interface IntegrationsHandle extends ReturnType<CreateIntegrations> {
   /** Exposed for tests / manual "check now". */
   whatsapp?: WhatsAppModule;
   gmail?: GmailModule;
+  mail: MailModule;
 }
 
 function disabledWhatsApp(): NonNullable<IntegrationRegistry['whatsapp']> {
@@ -40,7 +44,7 @@ function disabledWhatsApp(): NonNullable<IntegrationRegistry['whatsapp']> {
 
 function disabledEmail(): NonNullable<IntegrationRegistry['email']> {
   const fail = async (): Promise<never> => {
-    throw new NotConfiguredError('Gmail', 'GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_REFRESH_TOKEN');
+    throw new NotConfiguredError('Email', 'a mail account (Mail app on the tablet, or ORBIT_MAIL_*), or GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_REFRESH_TOKEN');
   };
   return { enabled: false, send: fail, search: fail };
 }
@@ -69,8 +73,10 @@ function redactingLogger(log: Logger, secrets: () => string[]): Logger {
 export function createIntegrationsWith(ctx: HubContext, opts: IntegrationsOptions = {}): IntegrationsHandle {
   const { whatsapp: waCfg, google: gCfg } = ctx.config;
   let googleAuth: GoogleAuth | undefined;
+  let mail: MailModule | undefined;
   const secrets = (): string[] =>
     [
+      ...(mail?.secrets() ?? []),
       waCfg?.token,
       waCfg?.appSecret,
       waCfg?.verifyToken,
@@ -119,12 +125,21 @@ export function createIntegrationsWith(ctx: HubContext, opts: IntegrationsOption
   if (gCfg) {
     googleAuth = new GoogleAuth(gCfg, http, ctx.now);
     gmail = createGmail(mctx, googleAuth, http, emitInbound);
-    registry.email = gmail.api;
     registry.calendar = createCalendar(mctx, gCfg, googleAuth, http);
   } else {
-    registry.email = disabledEmail();
     registry.calendar = disabledCalendar();
   }
+
+  // Email: an IMAP/SMTP account (set on a device or via ORBIT_MAIL_*) wins over the Gmail API. The
+  // account can change at runtime (PUT /api/mail/account), so the registry entry is resolved per read.
+  mail = createMail(mctx, emitInbound, opts.mail);
+  const mailModule = mail;
+  const noEmail = disabledEmail();
+  Object.defineProperty(registry, 'email', {
+    enumerable: true,
+    configurable: true,
+    get: () => (mailModule.configured() ? mailModule.api : (gmail?.api ?? noEmail)),
+  });
 
   const pollMs = opts.gmailPollMs ?? GMAIL_POLL_MS;
   let timer: NodeJS.Timeout | undefined;
@@ -134,6 +149,8 @@ export function createIntegrationsWith(ctx: HubContext, opts: IntegrationsOption
     if (!running || !gmail) return;
     timer = setTimeout(async () => {
       try {
+        // The same mailbox over IMAP would ingest every message twice.
+        if (mailModule.configured()) return;
         const ids = await gmail!.pollOnce();
         if (ids.length) log.info(`gmail: ${ids.length} new message(s)`);
       } catch (err) {
@@ -149,10 +166,12 @@ export function createIntegrationsWith(ctx: HubContext, opts: IntegrationsOption
     registry,
     whatsapp,
     gmail,
+    mail: mailModule,
     onInbound(cb) {
       inboundCb = cb;
     },
     async routes(app: FastifyInstance) {
+      await mailModule.registerRoutes(app);
       if (whatsapp) {
         await whatsapp.registerRoutes(app);
         return;
@@ -165,8 +184,9 @@ export function createIntegrationsWith(ctx: HubContext, opts: IntegrationsOption
     async start() {
       if (running) return;
       running = true;
-      const on = [waCfg && 'WhatsApp', gCfg && 'Gmail', gCfg && 'Google Calendar'].filter(Boolean);
+      const on = [waCfg && 'WhatsApp', mailModule.configured() && `Mail (${mailModule.status().email})`, gCfg && 'Gmail', gCfg && 'Google Calendar'].filter(Boolean);
       log.info(`integrations: ${on.length ? on.join(', ') : 'none configured'}`);
+      await mailModule.start();
       // First Gmail poll soon after boot (non-blocking), then every pollMs.
       scheduleGmail(Math.min(5_000, pollMs));
     },
@@ -174,6 +194,7 @@ export function createIntegrationsWith(ctx: HubContext, opts: IntegrationsOption
       running = false;
       if (timer) clearTimeout(timer);
       timer = undefined;
+      await mailModule.stop();
     },
   };
 }

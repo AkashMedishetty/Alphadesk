@@ -4,7 +4,7 @@
 #   tools/shots.sh <build-dir> <out-dir> "<steps>" [WxH]
 # Steps (comma separated): a route ("/inbox"), "!app:<id>", "!split:<id>", "!home", "!lock",
 # "!unlock", "!shade", "!switcher", "!kb", "!kbmode:docked|split|float", "!theme:dark|light",
-# "!ask:<text>", "!typ:<text>", "!key:power|volup|voldown", "!scene:<id>", "!jarvis", "!say:<text>".
+# "!ask:<text>", "!typ:<text>", "!args:<app>:k=v;k=v" (Sys.appArgs, values URI-encoded), "!key:power|volup|voldown", "!scene:<id>", "!jarvis", "!say:<text>".
 # Needs: Xvfb on :9 (Xvfb :9 -screen 0 1920x1200x24 &), the demo hub on 127.0.0.1:8787, and a
 # signed-in state dir (ORBIT_TEST_STATE, default: a copy of the shared one).
 set -eu

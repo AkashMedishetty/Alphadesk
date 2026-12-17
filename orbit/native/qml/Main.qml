@@ -282,6 +282,11 @@ Window {
             else if (r.indexOf("!app:") === 0) Sys.open(r.slice(5));
             else if (r.indexOf("!open:") === 0) Sys.openFile(r.slice(6));
             else if (r.indexOf("!split:") === 0) Sys.openSplit(r.slice(7));
+            else if (r.indexOf("!args:") === 0) { // !args:<app>:key=value;key=value (values URI-encoded)
+                var spec = r.slice(6), cut = spec.indexOf(":"), args = {};
+                spec.slice(cut + 1).split(";").forEach(function (kv) { var e = kv.indexOf("="); if (e > 0) args[kv.slice(0, e)] = decodeURIComponent(kv.slice(e + 1)); });
+                Sys.setArgs(spec.slice(0, cut), args);
+            }
             else if (r.indexOf("!kbmode:") === 0) kb.setMode(r.slice(8));
             else if (r.indexOf("!scene:") === 0) Sys.setScene(r.slice(7));
             else if (r === "!home") Sys.home();

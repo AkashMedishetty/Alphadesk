@@ -52,7 +52,13 @@ var ICONS = {
  "mobile": "<rect x=\"7\" y=\"2.5\" width=\"10\" height=\"19\" rx=\"2.2\"/><path d=\"M11 18.5h2\"/>",
  "tablet": "<rect x=\"4\" y=\"2.5\" width=\"16\" height=\"19\" rx=\"2.2\"/><path d=\"M11 18.5h2\"/>",
  "laptop": "<rect x=\"4.5\" y=\"5\" width=\"15\" height=\"10.5\" rx=\"1.5\"/><path d=\"M2.5 19h19\"/>",
- "copy": "<rect x=\"8\" y=\"8\" width=\"12\" height=\"12\" rx=\"2\"/><path d=\"M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8\"/>"
+ "copy": "<rect x=\"8\" y=\"8\" width=\"12\" height=\"12\" rx=\"2\"/><path d=\"M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8\"/>",
+ "attach": "<path d=\"M19.5 11.5l-7.6 7.6a4.8 4.8 0 0 1-6.8-6.8l8-8a3.2 3.2 0 0 1 4.5 4.5l-8 8a1.6 1.6 0 0 1-2.3-2.3l7.3-7.3\"/>",
+ "reply": "<path d=\"M9.5 7l-5 5 5 5\"/><path d=\"M4.5 12h9a6 6 0 0 1 6 6v1\"/>",
+ "replyall": "<path d=\"M11.5 7l-5 5 5 5\"/><path d=\"M7 7l-5 5 5 5\"/><path d=\"M6.5 12h7.5a6 6 0 0 1 6 6v1\"/>",
+ "forward": "<path d=\"M14.5 7l5 5-5 5\"/><path d=\"M19.5 12h-9a6 6 0 0 0-6 6v1\"/>",
+ "download": "<path d=\"M12 4v11M7 10.5l5 5 5-5\"/><path d=\"M5 19.5h14\"/>",
+ "folder": "<path d=\"M3.5 7.5A1.5 1.5 0 0 1 5 6h4.2l2 2.2H19a1.5 1.5 0 0 1 1.5 1.5v8.3A1.5 1.5 0 0 1 19 19.5H5A1.5 1.5 0 0 1 3.5 18z\"/>",
 };
 
 /** SVG data URL for an icon in a colour (hex "#rrggbb" or "#aarrggbb"). */
