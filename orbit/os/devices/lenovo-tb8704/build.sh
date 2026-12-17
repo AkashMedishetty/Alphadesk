@@ -37,6 +37,14 @@ grep -q 'msm8953-lenovo-tb8704.dtb' "$KDIR/arch/arm64/boot/dts/qcom/Makefile" ||
 	sed -i 's#^dtb-$(CONFIG_ARCH_QCOM)\t+= msm8953-lenovo-kuntao.dtb#&\ndtb-$(CONFIG_ARCH_QCOM)\t+= msm8953-lenovo-tb8704.dtb#' \
 		"$KDIR/arch/arm64/boot/dts/qcom/Makefile"
 
+# TB-8704 panel driver (generated from the tablet's downstream DT, see kernel/)
+PANELDIR="$KDIR/drivers/gpu/drm/panel/msm8953-generated"
+cp "$HERE/kernel/panel-lenovo-tb8704-innolux.c" "$PANELDIR/"
+grep -q 'DRM_PANEL_LENOVO_TB8704_INNOLUX' "$PANELDIR/Kconfig" ||
+	sed -i 's#^config DRM_PANEL_LENOVO_KUNTAO_549#config DRM_PANEL_LENOVO_TB8704_INNOLUX\n\ttristate "Lenovo TB-8704 Innolux NT51021B"\n\tdefault DRM_PANEL_MSM8953_GENERATED\n\n&#' "$PANELDIR/Kconfig"
+grep -q 'panel-lenovo-tb8704-innolux.o' "$PANELDIR/Makefile" ||
+	echo 'obj-$(CONFIG_DRM_PANEL_LENOVO_TB8704_INNOLUX) += panel-lenovo-tb8704-innolux.o' >> "$PANELDIR/Makefile"
+
 export ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-
 make -C "$KDIR" -s defconfig msm8953.config lenovo-tb8704.config
 make -C "$KDIR" -s -j"$JOBS" Image.gz qcom/msm8953-lenovo-tb8704.dtb

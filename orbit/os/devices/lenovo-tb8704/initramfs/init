@@ -88,6 +88,10 @@ report() {
 		for p in /sys/class/power_supply/*; do echo "-- $p"; cat "$p/uevent" 2>&1; done
 		echo; echo "== regulators =="; for r in /sys/class/regulator/regulator.*; do printf "%s %s %s\n" "$(cat $r/name)" "$(cat $r/state 2>/dev/null)" "$(cat $r/microvolts 2>/dev/null)"; done
 		echo; echo "== i2c devices =="; for d in /sys/bus/i2c/devices/*; do echo "$d $(cat $d/name 2>/dev/null)"; done
+		echo; echo "== display =="
+		cat /sys/class/graphics/fb0/name 2>&1
+		for c in /sys/class/drm/card*-*; do echo "$c: $(cat $c/status 2>/dev/null) $(cat $c/enabled 2>/dev/null) $(cat $c/modes 2>/dev/null)"; done
+		for b in /sys/class/backlight/*; do echo "$b: $(cat $b/brightness 2>/dev/null)/$(cat $b/max_brightness 2>/dev/null)"; done
 		echo; echo "== usb udc =="; ls /sys/class/udc 2>&1
 		echo; echo "== deferred probes =="; cat /sys/kernel/debug/devices_deferred 2>/dev/null || echo "(debugfs not mounted)"
 		echo; echo "== dmesg errors/warnings =="; dmesg | grep -iE "error|fail|warn|defer|timeout" | head -150
@@ -135,6 +139,23 @@ for p in /sys/class/power_supply/*; do
 	[ -d "$p" ] && say "  power $(basename $p): $(cat $p/status 2>/dev/null) $(cat $p/capacity 2>/dev/null)% $(cat $p/voltage_now 2>/dev/null)uV"
 done
 say "  input: $(grep '^N: Name' /proc/bus/input/devices | cut -d'"' -f2 | tr '\n' ',')"
+
+# ---- display (stage 2): MSM DRM + NT51021B panel driver ----
+say "  ---- display ----"
+say "  fb0: $(cat /sys/class/graphics/fb0/name 2>/dev/null)"
+for c in /sys/class/drm/card*-*; do
+	[ -d "$c" ] && say "  $(basename $c): $(cat $c/status 2>/dev/null) $(cat $c/enabled 2>/dev/null) $(head -1 $c/modes 2>/dev/null)"
+done
+dmesg | grep -iE "msm_dpu|msm_mdp|mdp5|dsi|panel|tb8704|drm" | tail -8 | fold -w 72 | while read -r l; do say "  $l"; done
+bl=$(ls -d /sys/class/backlight/* 2>/dev/null | head -1)
+if [ -n "$bl" ]; then
+	say "  backlight $(basename $bl): $(cat $bl/brightness)/$(cat $bl/max_brightness)"
+	say "  BRIGHTNESS TEST: dim for 2 s, then full"
+	echo 30 > "$bl/brightness"; sleep 2; echo 255 > "$bl/brightness"
+	say "  brightness test done (now $(cat $bl/brightness))"
+else
+	say "  backlight: none (panel driver not bound)"
+fi
 say ""
 say "  hold power ~10 s to power off; next boot returns to LineageOS"
 

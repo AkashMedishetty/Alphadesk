@@ -7,8 +7,10 @@
  * tablet's own downstream device tree (LineageOS 18.1, /proc/device-tree), see
  * orbit/badges/driver/hardware/tab4-tb8704x.txt. Template: sdm450-lenovo-tbx605f.dts.
  *
- * Stage 2 replaces the simple-framebuffer with &mdss + the NT51021B panel driver and
- * drops the regulator-always-on markers that keep the panel powered in stage 1.
+ * Stage 2a adds the real display path: &mdss (MDP5 + DSI0) with the Innolux NT51021B
+ * panel driver (orbit/os/devices/lenovo-tb8704/kernel/). The simple-framebuffer stays as
+ * the early console until MSM DRM takes over, and the panel rails keep
+ * regulator-always-on until the panel driver is proven on the tablet (stage 2b drops it).
  */
 /dts-v1/;
 
@@ -129,6 +131,57 @@
 	vdd-supply = <&pm8953_l3>;
 	vdda-pll-supply = <&pm8953_l7>;
 	vdda-phy-dpdm-supply = <&pm8953_l13>;
+
+	status = "okay";
+};
+
+&mdss {
+	status = "okay";
+};
+
+/*
+ * Innolux 1200x1920 NT51021B, 4-lane DSI video mode. From the downstream DSI controller:
+ * vdd = L17 (VCI 2.85 V), vddio = L6 (1.8 V), lab/ibb = +/-5.5 V, reset GPIO 63,
+ * LCD enable GPIO 61 (qcom,mdss-dsi-lcden-ctrl), backlight enable GPIO 46; brightness by DCS.
+ */
+&mdss_dsi0 {
+	vdda-supply = <&pm8953_s3>;
+	vddio-supply = <&pm8953_l6>;
+
+	pinctrl-names = "default", "sleep";
+	pinctrl-0 = <&panel_default>;
+	pinctrl-1 = <&panel_sleep>;
+
+	status = "okay";
+
+	panel@0 {
+		compatible = "lenovo,tb8704-panel-innolux";
+		reg = <0>;
+
+		vddio-supply = <&pm8953_l6>;
+		vdd-supply = <&pm8953_l17>;
+		vsp-supply = <&lab>;
+		vsn-supply = <&ibb>;
+
+		reset-gpios = <&tlmm 63 GPIO_ACTIVE_LOW>;
+		enable-gpios = <&tlmm 61 GPIO_ACTIVE_HIGH>;
+		backlight-enable-gpios = <&tlmm 46 GPIO_ACTIVE_HIGH>;
+
+		port {
+			panel_in: endpoint {
+				remote-endpoint = <&mdss_dsi0_out>;
+			};
+		};
+	};
+};
+
+&mdss_dsi0_out {
+	data-lanes = <0 1 2 3>;
+	remote-endpoint = <&panel_in>;
+};
+
+&mdss_dsi0_phy {
+	vcca-supply = <&pm8953_l3>;
 
 	status = "okay";
 };
@@ -361,6 +414,21 @@
 		function = "gpio";
 		drive-strength = <6>;
 		bias-pull-up;
+	};
+
+	/* panel reset (63), LCD enable (61), backlight enable (46) */
+	panel_default: panel-default-state {
+		pins = "gpio46", "gpio61", "gpio63";
+		function = "gpio";
+		drive-strength = <8>;
+		bias-disable;
+	};
+
+	panel_sleep: panel-sleep-state {
+		pins = "gpio46", "gpio61", "gpio63";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-down;
 	};
 
 	ts_int_default: ts-int-default-state {
