@@ -123,8 +123,8 @@ Item {
         var out = [], user = home.split("/").pop();
         Files.list("/media").forEach(function (e) {
             if (!e.dir) return;
-            if (e.name === user || e.name === "root") Files.list(e.path).forEach(function (k) { if (k.dir) out.push({ name: k.name, path: k.path, glyph: "usb", drive: true }); });
-            else out.push({ name: e.name, path: e.path, glyph: "usb", drive: true });
+            if (e.name === user || e.name === "root") Files.list(e.path).forEach(function (k) { if (k.dir && Files.mounted(k.path)) out.push({ name: k.name, path: k.path, glyph: "usb", drive: true }); });
+            else if (Files.mounted(e.path)) out.push({ name: e.name, path: e.path, glyph: "usb", drive: true });
         });
         if (JSON.stringify(out) !== JSON.stringify(drives)) drives = out;
         if (path.indexOf("/media") === 0 && !Files.list(path).length && !out.some(function (d) { return path.indexOf(d.path) === 0; })) cd(home);

@@ -26,5 +26,7 @@ public:
     Q_INVOKABLE QString mkdir(const QString &dir, const QString &name) const;
     Q_INVOKABLE QString readText(const QString &path, int maxBytes = 262144) const;
     Q_INVOKABLE QVariantMap usage(const QString &path) const;
+    /** True when a drive is mounted exactly at path (empty /media/cdrom etc. are not). */
+    Q_INVOKABLE bool mounted(const QString &path) const;
     Q_INVOKABLE QString url(const QString &path) const;
 };

@@ -133,3 +133,8 @@ QVariantMap Files::usage(const QString &path) const {
 }
 
 QString Files::url(const QString &path) const { return QUrl::fromLocalFile(path).toString(); }
+
+bool Files::mounted(const QString &path) const {
+    const QStorageInfo s(path);
+    return s.isValid() && s.isReady() && QDir(s.rootPath()).canonicalPath() == QDir(path).canonicalPath();
+}
