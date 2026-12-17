@@ -1,0 +1,153 @@
+pragma Singleton
+import QtQuick
+import Orbit
+
+// Orbit OS system state: apps (built-in + custom manifests), the running app and recents,
+// scenes, lock, do-not-disturb, the tablet's battery / Wi-Fi / brightness, auto-lock.
+QtObject {
+    id: sys
+
+    // ─────────────── apps ───────────────
+    // kind: "qml" (built-in, apps/<file>), "external" (Wayland window via orbit-device),
+    // "web" (Chromium window for a URL), "command" (send text to Orbit), "scene".
+    readonly property var builtinApps: [
+        { id: "work", name: "Orbit", icon: "now", color: "#6c7cff", kind: "qml", file: "apps/WorkApp.qml", needsHub: true },
+        { id: "agents", name: "Agents", icon: "sessions", color: "#9b6bff", kind: "qml", file: "apps/AgentsApp.qml", needsHub: true },
+        { id: "room", name: "Room", icon: "users", color: "#2fb67c", kind: "qml", file: "apps/RoomApp.qml", needsHub: true },
+        { id: "frontdesk", name: "Front Desk", icon: "user", color: "#f08a4b", kind: "qml", file: "apps/FrontDeskApp.qml" },
+        { id: "whatsapp", name: "WhatsApp", icon: "whatsapp", color: "#1fae55", kind: "external", target: "whatsapp" },
+        { id: "inbox", name: "Inbox", icon: "inbox", color: "#3f8cff", kind: "route", app: "work", route: "/inbox", needsHub: true },
+        { id: "events", name: "Events", icon: "events", color: "#e5484d", kind: "route", app: "work", route: "/events", needsHub: true },
+        { id: "reminders", name: "Reminders", icon: "reminders", color: "#e8a33a", kind: "route", app: "work", route: "/reminders", needsHub: true },
+        { id: "clock", name: "Clock", icon: "clock", color: "#3a4150", kind: "qml", file: "apps/ClockApp.qml" },
+        { id: "notes", name: "Notes", icon: "edit", color: "#d9a514", kind: "qml", file: "apps/NotesApp.qml" },
+        { id: "devices", name: "Devices", icon: "devices", color: "#4a90a4", kind: "route", app: "work", route: "/devices", needsHub: true },
+        { id: "settings", name: "Settings", icon: "settings", color: "#596273", kind: "qml", file: "apps/SettingsApp.qml" }
+    ]
+    property var customApps: []
+    readonly property var apps: builtinApps.concat(customApps)
+    function appById(id) { for (var i = 0; i < apps.length; i++) if (apps[i].id === id) return apps[i]; return null; }
+
+    property string app: ""          // the app on screen ("" = home)
+    property var running: []         // qml apps kept alive, most recent last
+    property var thumbs: ({})        // app id → screenshot url for the switcher
+    property bool shade: false
+    property bool switcher: false
+    property string workRoute: ""    // a route for the Work app to open
+
+    function open(id, route) {
+        var a = appById(id);
+        if (!a) return;
+        shade = false;
+        switcher = false;
+        switch (a.kind) {
+        case "external":
+            Store.showApp(a.target);
+            return;
+        case "web":
+            Store.device("POST", "/apps/web", { url: a.url }).then(null, function (e) { Store.toast("urgent", e.message); });
+            return;
+        case "command":
+            open("work");
+            Store.ask(a.text);
+            return;
+        case "scene":
+            setScene(a.scene);
+            return;
+        case "route":
+            open(a.app, a.route);
+            return;
+        }
+        if (route) { if (id === "work") Store.go(route); }
+        var r = running.filter(function (x) { return x !== id; });
+        r.push(id);
+        if (r.length > 8) r.shift();
+        running = r;
+        app = id;
+    }
+    function home() { shade = false; switcher = false; app = ""; }
+    function close(id) {
+        running = running.filter(function (x) { return x !== id; });
+        var t = Object.assign({}, thumbs); delete t[id]; thumbs = t;
+        if (app === id) app = "";
+    }
+    readonly property var recents: running.slice().reverse()
+
+    // ─────────────── lock, idle, do-not-disturb ───────────────
+    property bool locked: true
+    property string pin: Native.load("pin")
+    property int autoLockMin: Number(Native.load("autolock") || 10)
+    property bool dnd: false
+    function lock() { shade = false; switcher = false; locked = true; }
+    function unlock() { locked = false; }
+    function setPin(p) { pin = p; Native.save("pin", p); }
+    function setAutoLock(m) { autoLockMin = m; Native.save("autolock", String(m)); }
+
+    property var _idle: Timer {
+        interval: 15000
+        repeat: true
+        running: !sys.locked && sys.autoLockMin > 0 && sys.scene !== "conference" && sys.scene !== "frontdesk" && sys.scene !== "dayof"
+        onTriggered: if (Date.now() - Native.lastInput > sys.autoLockMin * 60000) sys.lock()
+    }
+
+    // ─────────────── scenes ───────────────
+    readonly property var builtinScenes: [
+        { id: "work", name: "Work", icon: "now", color: "#6c7cff", app: "work", route: "/", brightness: 80, dnd: false, sub: "Everything, calm" },
+        { id: "conference", name: "Conference room", icon: "users", color: "#2fb67c", app: "room", brightness: 90, dnd: true, kiosk: true, sub: "Room display, no lock" },
+        { id: "dayof", name: "Event day-of", icon: "play", color: "#e5484d", app: "work", route: "dayof", brightness: 100, dnd: true, sub: "Run-sheet, big buttons" },
+        { id: "frontdesk", name: "Front desk", icon: "user", color: "#f08a4b", app: "frontdesk", brightness: 100, dnd: true, kiosk: true, sub: "Check-in and badges" },
+        { id: "focus", name: "Focus", icon: "moon", color: "#8b5cf6", app: "work", route: "/", brightness: 60, dnd: true, sub: "Only urgent alerts" },
+        { id: "night", name: "Night clock", icon: "clock", color: "#3a4150", app: "", brightness: 4, dnd: true, sub: "Dim bedside clock", night: true }
+    ]
+    property var customScenes: []
+    readonly property var scenes: builtinScenes.concat(customScenes)
+    property string scene: Native.load("scene") || "work"
+    readonly property var sceneInfo: { for (var i = 0; i < scenes.length; i++) if (scenes[i].id === scene) return scenes[i]; return builtinScenes[0]; }
+    property bool night: false
+
+    function setScene(id) {
+        var s = null;
+        for (var i = 0; i < scenes.length; i++) if (scenes[i].id === id) s = scenes[i];
+        if (!s) return;
+        scene = id;
+        Native.save("scene", id);
+        dnd = !!s.dnd;
+        shade = false;
+        switcher = false;
+        if (s.theme) Store.setTheme(s.theme);
+        if (s.brightness) setBrightness(s.brightness);
+        night = !!s.night;
+        if (s.night) return;
+        if (s.route === "dayof") {
+            var live = Store.events.filter(function (e) { return e.status === "live"; })[0];
+            open("work", live ? "/events/" + live.id + "/live" : "/events");
+        } else if (s.app) open(s.app, s.route);
+        else home();
+        Store.toast("info", s.name + " scene");
+    }
+    function wake() { night = false; setScene("work"); }
+
+    // ─────────────── the tablet (orbit-device) ───────────────
+    property var status: null
+    property int brightness: 80
+    readonly property int battery: status && status.battery.percent !== null ? status.battery.percent : -1
+    readonly property bool charging: !!(status && status.battery.charging)
+    readonly property bool wifiOn: !!(status && status.wifi.enabled)
+    readonly property string ssid: status && status.wifi.ssid ? status.wifi.ssid : ""
+    readonly property int signal: status && status.wifi.signal !== null ? status.wifi.signal : -1
+    function refresh() {
+        Store.device("GET", "/status").then(function (r) {
+            sys.status = r;
+            if (r.brightness) sys.brightness = r.brightness.percent;
+        }, function () {});
+    }
+    property var _brightTimer: Timer { interval: 60; onTriggered: Store.device("POST", "/brightness", { percent: sys.brightness }).then(null, function () {}) }
+    function setBrightness(p) { brightness = Math.max(3, Math.min(100, Math.round(p))); _brightTimer.restart(); }
+    property var _poll: Timer { interval: 30000; running: true; repeat: true; triggeredOnStart: true; onTriggered: sys.refresh() }
+
+    Component.onCompleted: {
+        customApps = Native.manifests("apps").filter(function (a) { return a.id && a.name && a.kind; });
+        customScenes = Native.manifests("scenes").filter(function (s) { return s.id && s.name; });
+        if (Native.env("ORBIT_UNLOCKED") === "1") locked = false;
+    }
+}

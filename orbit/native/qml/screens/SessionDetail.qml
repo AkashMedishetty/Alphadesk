@@ -9,6 +9,7 @@ import "../js/time.js" as T
 Item {
     id: s
     property string sessionId
+    property var backAction: null
     readonly property var ses: Store.sessions_[sessionId]
     readonly property bool active: !!ses && (ses.state === "running" || ses.state === "starting" || ses.state === "waiting" || ses.state === "idle")
     readonly property var sourceLabel: ({ orbit: "Orbit agent", "claude-code": "Claude Code", external: "External" })
@@ -63,6 +64,7 @@ Item {
             title: s.ses ? s.ses.title : "Session"
             sub: s.ses ? s.sourceLabel[s.ses.source] + (s.ses.costUsd !== undefined && s.ses.costUsd !== null ? " · $" + Number(s.ses.costUsd).toFixed(2) : "") : ""
             fallback: "/sessions"
+            backAction: s.backAction
             Pill { visible: !!s.ses; text: s.ses ? s.ses.state : ""; tone: s.ses ? (L.SESSION_TONE[s.ses.state] || "") : ""; dot: !!s.ses && s.ses.state === "running"; pulse: true; anchors.verticalCenter: parent.verticalCenter }
         }
         Txt { visible: !!s.ses; width: parent.width; text: s.ses ? s.ses.goal : ""; color: Theme.text2; lines: 3 }

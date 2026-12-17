@@ -3,6 +3,7 @@
 // dir), environment, window screenshots for headless tests, and the hub/device base URLs.
 #include <QObject>
 #include <QString>
+#include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
 class QQuickWindow;
@@ -16,6 +17,8 @@ class Native : public QObject {
     Q_PROPERTY(QString deviceUrl READ deviceUrl CONSTANT)
     Q_PROPERTY(bool orbitOS READ orbitOS CONSTANT)
     Q_PROPERTY(QString timeZone READ timeZone CONSTANT)
+    /** Last touch / key / mouse input (ms since epoch), for auto-lock and the night clock. */
+    Q_PROPERTY(double lastInput READ lastInput NOTIFY lastInputChanged)
 
 public:
     explicit Native(QObject *parent = nullptr);
@@ -35,7 +38,23 @@ public:
     Q_INVOKABLE bool grab(QObject *window, const QString &path) const;
     Q_INVOKABLE void quit() const;
 
+    /** On-screen keyboard → the focused text field: commit text, or a special key (Qt::Key). */
+    Q_INVOKABLE void commitText(const QString &text) const;
+    Q_INVOKABLE void sendKey(int key, int modifiers = 0) const;
+    /** UTC offset in minutes of an IANA zone right now (world clocks); 0 when unknown. */
+    Q_INVOKABLE int zoneOffset(const QString &zone) const;
+    /** Custom app / scene manifests: JSON objects from /etc/orbit/<kind>.d and <state>/<kind>. */
+    Q_INVOKABLE QVariantList manifests(const QString &kind) const;
+    double lastInput() const { return m_lastInput; }
+
+signals:
+    void lastInputChanged();
+
+protected:
+    bool eventFilter(QObject *obj, QEvent *ev) override;
+
 private:
     QString path(const QString &key) const;
     QString m_dir;
+    double m_lastInput = 0;
 };

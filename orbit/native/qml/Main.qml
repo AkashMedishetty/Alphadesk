@@ -2,40 +2,44 @@ import QtQuick
 import QtQuick.Window
 import Orbit
 
-// The Orbit OS shell: rail + command bar + screens (client/src/App.svelte), the command sheet
-// overlay, day-of mode, onboarding, toasts and the on-screen keyboard.
+// Orbit OS: status bar, home, apps, lock screen, shade, switcher, night clock, edge gestures,
+// keyboard and toasts. Apps live in apps/; the work app is apps/WorkApp.qml.
 Window {
     id: win
     width: 960
     height: Number(Native.env("ORBIT_TEST_HEIGHT") || 600)
     visible: true
-    color: Theme.bg
+    color: "#0b0d14"
     title: "Orbit"
     visibility: Native.env("ORBIT_WINDOWED") === "1" ? Window.Windowed : Window.FullScreen
 
-    readonly property var baseParts: Store.basePath.split("/").filter(Boolean).map(decodeURIComponent)
-    readonly property string dayOfId: baseParts[0] === "events" && baseParts[2] === "live" ? baseParts[1] : ""
-    readonly property string overlayCommand: Store.section === "commands" && Store.parts.length > 1 ? Store.parts[1] : ""
-    // Kept-alive top-level screens (instant tab switches); detail routes load fresh.
-    readonly property var keep: ["", "approvals", "inbox", "events", "sessions", "reminders", "devices", "more", "settings", "tablet"]
-    readonly property string keepKey: baseParts.length <= 1 && keep.indexOf(baseParts[0] || "") >= 0 ? (baseParts[0] || "") : "-"
-    property var visited: ({ "": true })
-    onKeepKeyChanged: if (keepKey !== "-" && !visited[keepKey]) { var v = Object.assign({}, visited); v[keepKey] = true; visited = v; }
+    readonly property bool firstRun: !Store.token
+    readonly property bool gesturesOn: !Sys.locked && !Sys.night && !firstRun
+    readonly property bool onHome: Sys.app === ""
 
-    function screenUrl(key) {
-        switch (key) {
-        case "": return "screens/Now.qml";
-        case "approvals": return "screens/Approvals.qml";
-        case "inbox": return "screens/Inbox.qml";
-        case "events": return "screens/Events.qml";
-        case "sessions": return "screens/Sessions.qml";
-        case "reminders": return "screens/Reminders.qml";
-        case "devices": return "screens/Devices.qml";
-        case "more": return "screens/More.qml";
-        case "settings": return "screens/Settings.qml";
-        case "tablet": return "screens/Tablet.qml";
-        }
-        return "";
+    function appLoader(id) {
+        for (var i = 0; i < host.children.length; i++) { var c = host.children[i]; if (c.appId === id) return c; }
+        return null;
+    }
+    /** Screenshot the app on screen (for the switcher), then run `then`. */
+    function leaveApp(then) {
+        var l = Sys.app ? appLoader(Sys.app) : null;
+        var id = Sys.app;
+        if (!l || !l.item) { then(); return; }
+        var done = false;
+        var finish = function () { if (!done) { done = true; then(); } };
+        l.item.grabToImage(function (r) { var t = Object.assign({}, Sys.thumbs); t[id] = r.url; Sys.thumbs = t; finish(); }, Qt.size(480, 290));
+        Qt.callLater(function () { Qt.callLater(finish); });
+    }
+    function goHome() {
+        if (Sys.sceneInfo.kiosk && Sys.pin) { Sys.lock(); return; }
+        leaveApp(Sys.home);
+    }
+    function openSwitcher() { leaveApp(function () { Sys.switcher = true; }); }
+    function goBack() {
+        var l = Sys.app ? appLoader(Sys.app) : null;
+        if (l && l.item && l.item.back && l.item.back()) return;
+        if (Sys.app) goHome();
     }
 
     Item {
@@ -45,119 +49,135 @@ Window {
         anchors.top: parent.top
         anchors.bottom: kb.top
 
-        Loader {
-            anchors.fill: parent
-            active: !Store.token
-            source: "screens/Onboarding.qml"
+        Wallpaper { anchors.fill: parent }
+
+        Home {
+            anchors.top: bar.bottom
+            anchors.bottom: parent.bottom
+            width: parent.width
+            visible: win.onHome
         }
 
-        Loader {
-            anchors.fill: parent
-            active: !!Store.token && win.dayOfId !== ""
-            sourceComponent: Component { DayOf { eventId: win.dayOfId } }
-        }
-
+        // Running apps (kept alive); the one on screen is visible.
         Item {
-            id: shell
-            anchors.fill: parent
-            visible: !!Store.token && win.dayOfId === ""
-
-            Rail { id: rail; height: parent.height }
-
-            Item {
-                id: mainCol
-                anchors.left: rail.right
-                anchors.right: live.visible ? live.left : parent.right
-                height: parent.height
-
-                CommandBar {
-                    id: bar
-                    x: mainCol.width >= 900 ? Theme.s7 : Theme.s6
-                    y: 14
-                    width: mainCol.width - 2 * x
-                    z: 10
+            id: host
+            anchors.top: bar.bottom
+            anchors.bottom: parent.bottom
+            width: parent.width
+            Repeater {
+                model: Sys.running
+                Loader {
+                    id: ld
+                    required property string modelData
+                    readonly property string appId: modelData
+                    readonly property var app: Sys.appById(modelData)
+                    width: host.width
+                    height: host.height
+                    visible: Sys.app === appId
+                    source: app && app.kind === "qml" ? app.file : (app && app.qml ? "file://" + app.qml : "")
+                    onVisibleChanged: if (visible) openAnim.restart()
+                    Rectangle { anchors.fill: parent; color: Theme.bg; z: -1 }
+                    NumberAnimation { id: openAnim; target: ld; property: "opacity"; from: 0.5; to: 1; duration: 140 }
                 }
-
-                Item {
-                    id: content
-                    anchors.top: bar.bottom
-                    anchors.topMargin: 4
-                    anchors.bottom: parent.bottom
-                    width: parent.width
-
-                    Repeater {
-                        model: win.keep
-                        Loader {
-                            required property string modelData
-                            anchors.fill: parent
-                            active: !!Store.token && !!win.visited[modelData]
-                            visible: win.keepKey === modelData
-                            source: win.screenUrl(modelData)
-                        }
-                    }
-                    Loader {
-                        id: detail
-                        anchors.fill: parent
-                        active: !!Store.token && win.keepKey === "-" && win.dayOfId === ""
-                        property string route: Store.basePath
-                        onRouteChanged: load()
-                        onActiveChanged: load()
-                        function load() {
-                            if (!active) return;
-                            var p = win.baseParts;
-                            var a = p[1] || "";
-                            switch (p[0]) {
-                            case "approvals": setSource("screens/Approvals.qml", { itemId: a }); break;
-                            case "inbox": setSource("screens/Inbox.qml", { thread: a }); break;
-                            case "events": setSource("screens/EventDetail.qml", { eventId: a }); break;
-                            case "sessions": setSource("screens/SessionDetail.qml", { sessionId: a }); break;
-                            default: setSource("screens/Now.qml", {});
-                            }
-                        }
-                    }
-                    Pill {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        y: 8
-                        z: 5
-                        visible: Store.conn !== "live" && Store.hydrated
-                        tone: Store.conn === "offline" ? "urgent" : "warn"
-                        dot: true
-                        pulse: tone === "warn"
-                        text: Store.conn === "offline" ? "Offline" : Store.conn === "connecting" ? "Connecting" : "Reconnecting"
-                    }
-                }
-            }
-
-            LiveColumn {
-                id: live
-                visible: shell.width >= 1100
-                anchors.right: parent.right
-                width: visible ? (shell.width >= 1360 ? 360 : shell.width >= 1200 ? 320 : 288) : 0
-                height: parent.height
             }
         }
 
-        Loader {
-            anchors.fill: parent
-            active: !!Store.token && win.overlayCommand !== ""
-            z: 40
-            sourceComponent: Component { CommandSheet { commandId: win.overlayCommand } }
+        StatusBar {
+            id: bar
+            width: parent.width
+            onWallpaper: win.onHome
+        }
+
+        // Home indicator
+        Rectangle {
+            visible: win.gesturesOn
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 5
+            width: 120; height: 4; radius: 2
+            color: win.onHome ? "#ffffff" : Theme.text
+            opacity: 0.35
+            z: 30
         }
 
         Toasts { anchors.fill: parent; z: 60 }
+
+        Shade { anchors.fill: parent; z: 70; visible: Sys.shade || panelMoving; property bool panelMoving: false }
+        Switcher { anchors.fill: parent; z: 70; visible: Sys.switcher }
+
+        // ── edge gestures ──
+        // bottom: swipe up → home; long swipe or swipe-and-hold → app switcher
+        MouseArea {
+            id: bottomEdge
+            enabled: win.gesturesOn
+            z: 80
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: 18
+            property real y0: 0
+            property double t0: 0
+            onPressed: function (e) { y0 = e.y; t0 = Date.now(); }
+            onReleased: function (e) {
+                var dy = y0 - e.y;
+                if (dy > 200 || (dy > 60 && Date.now() - t0 > 650)) win.openSwitcher();
+                else if (dy > 50) { if (Sys.switcher) Sys.switcher = false; else win.goHome(); }
+            }
+        }
+        // left: swipe right → back
+        MouseArea {
+            enabled: win.gesturesOn && !win.onHome
+            z: 80
+            anchors.left: parent.left
+            y: bar.height
+            width: 14
+            height: parent.height - bar.height - 20
+            property real x0: 0
+            onPressed: function (e) { x0 = e.x; }
+            onReleased: function (e) { if (e.x - x0 > 60) win.goBack(); }
+        }
+
+        NightClock { anchors.fill: parent; z: 90; visible: Sys.night && !Sys.locked }
+        LockScreen { anchors.fill: parent; z: 95; visible: Sys.locked && !win.firstRun }
+        Loader {
+            anchors.fill: parent
+            z: 98
+            active: win.firstRun
+            source: "screens/Onboarding.qml"
+        }
     }
 
-    Loader {
+    Keyboard {
         id: kb
+        target: win.activeFocusItem
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        height: item ? item.shownHeight : 0
-        active: Native.env("QT_IM_MODULE") === "qtvirtualkeyboard"
-        source: "components/Keyboard.qml"
+        z: 100
     }
 
-    // Headless screen tests: ORBIT_SHOTS="route,route,…" ORBIT_SHOT_DIR=… grabs each route.
+    // Leaving a screen closes the keyboard.
+    function dropFocus() { if (win.activeFocusItem && win.activeFocusItem.hasOwnProperty("cursorPosition")) root.forceActiveFocus(); }
+    Connections {
+        target: Sys
+        function onAppChanged() { win.dropFocus(); }
+        function onNightChanged() { win.dropFocus(); }
+        function onLockedChanged() { win.dropFocus(); }
+        function onShadeChanged() { win.dropFocus(); }
+        function onSwitcherChanged() { win.dropFocus(); }
+    }
+    Connections {
+        target: Store
+        function onTokenChanged() { if (Store.token) { Sys.unlock(); Sys.open("work"); } }
+    }
+
+    function findField(it) {
+        if (!it || !it.visible) return null;
+        if (it.hasOwnProperty("cursorPosition") && !it.readOnly) return it;
+        for (var i = 0; i < it.children.length; i++) { var r = findField(it.children[i]); if (r) return r; }
+        return null;
+    }
+
+    // Headless tests: ORBIT_SHOTS="route,…" grabs each step (see run.sh).
     Timer {
         id: shots
         property var routes: Native.env("ORBIT_SHOTS") ? Native.env("ORBIT_SHOTS").split(",") : []
@@ -170,9 +190,18 @@ Window {
             i++;
             if (i >= routes.length) { Native.quit(); return; }
             var r = routes[i];
-            if (r.indexOf("!ask:") === 0) Store.ask(r.slice(5)); // test hook: send a command
+            if (r.indexOf("!ask:") === 0) Store.ask(r.slice(5));
             else if (r.indexOf("!theme:") === 0) Store.setTheme(r.slice(7));
-            else Store.go(r);
+            else if (r.indexOf("!app:") === 0) Sys.open(r.slice(5));
+            else if (r.indexOf("!scene:") === 0) Sys.setScene(r.slice(7));
+            else if (r === "!home") Sys.home();
+            else if (r === "!lock") Sys.lock();
+            else if (r === "!unlock") Sys.unlock();
+            else if (r === "!shade") Sys.shade = true;
+            else if (r.indexOf("!typ:") === 0) Native.commitText(r.slice(5));
+            else if (r === "!kb") { var f = findField(root); if (f) f.forceActiveFocus(); }
+            else if (r === "!switcher") { Sys.shade = false; win.openSwitcher(); }
+            else { Sys.open("work"); Store.go(r); }
         }
     }
 }

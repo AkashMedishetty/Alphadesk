@@ -12,7 +12,7 @@ qt_standard_project_setup()
 qt_add_executable(orbit src/main.cpp src/native.cpp src/native.h)
 
 file(GLOB_RECURSE ORBIT_QML RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS qml/*.qml qml/*.js)
-set_source_files_properties(qml/Theme.qml qml/Store.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(qml/Theme.qml qml/Store.qml qml/Sys.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_qml_module(orbit
     URI Orbit

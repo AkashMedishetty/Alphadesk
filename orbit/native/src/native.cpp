@@ -9,11 +9,84 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QTimeZone>
+#include <QDateTime>
+#include <QGuiApplication>
+#include <QInputMethodEvent>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QKeyEvent>
 
 Native::Native(QObject *parent) : QObject(parent) {
     m_dir = qEnvironmentVariable("ORBIT_STATE_DIR");
     if (m_dir.isEmpty()) m_dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     QDir().mkpath(m_dir);
+    m_lastInput = QDateTime::currentMSecsSinceEpoch();
+    if (QCoreApplication::instance()) QCoreApplication::instance()->installEventFilter(this);
+}
+
+bool Native::eventFilter(QObject *obj, QEvent *ev) {
+    switch (ev->type()) {
+    case QEvent::TouchBegin:
+    case QEvent::MouseButtonPress:
+    case QEvent::KeyPress:
+    case QEvent::Wheel: {
+        const double now = QDateTime::currentMSecsSinceEpoch();
+        if (now - m_lastInput > 1000) {
+            m_lastInput = now;
+            emit lastInputChanged();
+        } else {
+            m_lastInput = now;
+        }
+        break;
+    }
+    default:
+        break;
+    }
+    return QObject::eventFilter(obj, ev);
+}
+
+void Native::commitText(const QString &text) const {
+    QObject *f = QGuiApplication::focusObject();
+    if (!f || text.isEmpty()) return;
+    QInputMethodEvent ev;
+    ev.setCommitString(text);
+    QCoreApplication::sendEvent(f, &ev);
+}
+
+void Native::sendKey(int key, int modifiers) const {
+    QObject *f = QGuiApplication::focusObject();
+    if (!f) return;
+    QString text;
+    if (key == Qt::Key_Return || key == Qt::Key_Enter) text = QStringLiteral("\r");
+    else if (key == Qt::Key_Backspace) text = QStringLiteral("\b");
+    else if (key == Qt::Key_Tab) text = QStringLiteral("\t");
+    QKeyEvent press(QEvent::KeyPress, key, Qt::KeyboardModifiers(modifiers), text);
+    QCoreApplication::sendEvent(f, &press);
+    QKeyEvent release(QEvent::KeyRelease, key, Qt::KeyboardModifiers(modifiers), text);
+    QCoreApplication::sendEvent(f, &release);
+}
+
+int Native::zoneOffset(const QString &zone) const {
+    const QTimeZone tz(zone.toUtf8());
+    if (!tz.isValid()) return 0;
+    return tz.offsetFromUtc(QDateTime::currentDateTimeUtc()) / 60;
+}
+
+QVariantList Native::manifests(const QString &kind) const {
+    static const QRegularExpression ok(QStringLiteral("^(apps|scenes)$"));
+    QVariantList out;
+    if (!ok.match(kind).hasMatch()) return out;
+    const QStringList dirs = { QStringLiteral("/etc/orbit/") + kind + QStringLiteral(".d"), m_dir + QLatin1Char('/') + kind };
+    for (const QString &d : dirs) {
+        const QDir dir(d);
+        for (const QString &name : dir.entryList({ QStringLiteral("*.json") }, QDir::Files, QDir::Name)) {
+            QFile f(dir.filePath(name));
+            if (!f.open(QIODevice::ReadOnly) || f.size() > 64 * 1024) continue;
+            const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
+            if (doc.isObject()) out.append(doc.object().toVariantMap());
+        }
+    }
+    return out;
 }
 
 QString Native::version() const { return QStringLiteral(ORBIT_VERSION); }

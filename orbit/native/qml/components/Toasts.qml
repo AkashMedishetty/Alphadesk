@@ -10,7 +10,7 @@ Item {
         anchors.bottomMargin: 20
         spacing: 8
         Repeater {
-            model: Store.toasts
+            model: Store.toasts.filter(function (t) { return !Sys.dnd || t.level === "urgent"; })
             Rectangle {
                 required property var modelData
                 width: Math.min(520, tt.width - 40)

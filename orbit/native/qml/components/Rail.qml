@@ -17,6 +17,7 @@ Rectangle {
     ].concat(Native.orbitOS ? [{ path: "/tablet", section: "tablet", label: "This tablet", icon: "screen", badge: "" }] : [])
     readonly property string current: Store.basePath.split("/").filter(Boolean)[0] || ""
     readonly property bool tight: height < 640
+    clip: true
 
     function count(b) {
         switch (b) {
@@ -78,6 +79,7 @@ Rectangle {
     }
 
     RailItem {
+        visible: rail.height > 560
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 10
         anchors.horizontalCenter: parent.horizontalCenter

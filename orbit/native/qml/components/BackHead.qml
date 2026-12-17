@@ -8,10 +8,11 @@ RowLayout {
     property string title: ""
     property string sub: ""
     property string fallback: "/"
+    property var backAction: null
     default property alias actions: acts.data
     width: parent ? parent.width : 0
     spacing: Theme.s3
-    Btn { kind: "ghost"; icon: "back"; iconSize: 22; onClicked: Store.back(h.fallback) }
+    Btn { kind: "ghost"; icon: "back"; iconSize: 22; onClicked: h.backAction ? h.backAction() : Store.back(h.fallback) }
     Column {
         Layout.fillWidth: true
         spacing: 2
