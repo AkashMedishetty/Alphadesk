@@ -1,0 +1,176 @@
+--- a/orbit/os/devices/lenovo-tb8704/msm8953-lenovo-tb8704.dts
++++ b/orbit/os/devices/lenovo-tb8704/msm8953-lenovo-tb8704.dts
+@@ -203,6 +203,20 @@
+ 		};
+ 	};
+ 
++	/* camera DOVDD 1.8 V: external LDO enabled by GPIO 130 (downstream "CAM_VIO" gpio) */
++	cam_vio: cam-vio-regulator {
++		compatible = "regulator-fixed";
++		regulator-name = "cam_vio";
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		gpio = <&tlmm 130 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++		startup-delay-us = <1000>;
++
++		pinctrl-0 = <&cam_vio_default>;
++		pinctrl-names = "default";
++	};
++
+ 	vph_pwr: vph-pwr-regulator {
+ 		compatible = "regulator-fixed";
+ 		regulator-name = "vph_pwr";
+@@ -221,6 +235,118 @@
+ 	status = "okay";
+ };
+ 
++/*
++ * Cameras (downstream tb8704-msm8953-camera-sensor-mtp.dtsi):
++ *   rear  camera@0: Sony IMX219 8 MP (modules Qtech FX219BH or OFilm L219A00; second
++ *         source OFilm OV8856), CSIPHY0/CSID0, CCI master 0, MCLK0 (GPIO 26), reset GPIO 39,
++ *         VCM DW9718S at 8-bit 0x18 (L17), mount angle 90
++ *   front camera@2: OmniVision OV5695 5 MP (Qtech F5695AK or CCBFL05006), CSIPHY2/CSID2,
++ *         CCI master 1, MCLK1 (GPIO 27), reset GPIO 129, mount angle 270
++ *   both: AVDD L22 2.8 V, DVDD L23 1.2 V, DOVDD GPIO 130 LDO, MCLK 24 MHz
++ * Lane count is not in the DT (it is in the mm-camera sensor libraries): 2 lanes first.
++ */
++&camss {
++	vdda-supply = <&pm8953_s3>;
++
++	status = "okay";
++
++	ports {
++		port@0 {
++			reg = <0>;
++
++			csiphy0_ep: endpoint {
++				clock-lanes = <7>;
++				data-lanes = <0 1>;
++				remote-endpoint = <&rear_cam_ep>;
++			};
++		};
++
++		port@2 {
++			reg = <2>;
++
++			csiphy2_ep: endpoint {
++				clock-lanes = <7>;
++				data-lanes = <0 1>;
++				remote-endpoint = <&front_cam_ep>;
++			};
++		};
++	};
++};
++
++&cci {
++	pinctrl-0 = <&cci0_default>, <&cci1_default>,
++		    <&camss_mclk0_default>, <&camss_mclk1_default>;
++	pinctrl-names = "default";
++
++	status = "okay";
++};
++
++&cci_i2c0 {
++	rear_vcm: camera-lens@c {
++		compatible = "dongwoon,dw9718s";
++		reg = <0x0c>;
++		vdd-supply = <&pm8953_l17>;
++	};
++
++	camera@10 {
++		compatible = "sony,imx219";
++		reg = <0x10>;
++
++		clocks = <&gcc GCC_CAMSS_MCLK0_CLK>;
++		assigned-clocks = <&gcc GCC_CAMSS_MCLK0_CLK>;
++		assigned-clock-rates = <24000000>;
++
++		/* XCLR: the imx219 driver drives it high to run */
++		reset-gpios = <&tlmm 39 GPIO_ACTIVE_HIGH>;
++
++		VANA-supply = <&pm8953_l22>;
++		VDIG-supply = <&cam_vio>;
++		VDDL-supply = <&pm8953_l23>;
++
++		orientation = <1>;
++		rotation = <90>;
++		lens-focus = <&rear_vcm>;
++
++		port {
++			rear_cam_ep: endpoint {
++				data-lanes = <1 2>;
++				link-frequencies = /bits/ 64 <456000000>;
++				remote-endpoint = <&csiphy0_ep>;
++			};
++		};
++	};
++};
++
++&cci_i2c1 {
++	/* stock EEPROM/sensor 8-bit address 0x20 -> 7-bit 0x10 (OV5695 SID pin high) */
++	camera@10 {
++		compatible = "ovti,ov5695";
++		reg = <0x10>;
++
++		clocks = <&gcc GCC_CAMSS_MCLK1_CLK>;
++		clock-names = "xvclk";
++		assigned-clocks = <&gcc GCC_CAMSS_MCLK1_CLK>;
++		assigned-clock-rates = <24000000>;
++
++		reset-gpios = <&tlmm 129 GPIO_ACTIVE_LOW>;
++
++		avdd-supply = <&pm8953_l22>;
++		dovdd-supply = <&cam_vio>;
++		dvdd-supply = <&pm8953_l23>;
++
++		orientation = <0>;
++		rotation = <270>;
++
++		port {
++			front_cam_ep: endpoint {
++				data-lanes = <1 2>;
++				link-frequencies = /bits/ 64 <420000000>;
++				remote-endpoint = <&csiphy2_ep>;
++			};
++		};
++	};
++};
++
+ &gpu_zap_shader {
+ 	firmware-name = "qcom/msm8953/lenovo/tb8704/a506_zap.mdt";
+ };
+@@ -544,14 +670,16 @@
+ 			regulator-max-microvolt = <1350000>;
+ 		};
+ 
++		/* camera AVDD (downstream cam_vana 2.8 V) */
+ 		pm8953_l22: l22 {
+ 			regulator-min-microvolt = <2800000>;
+-			regulator-max-microvolt = <2850000>;
++			regulator-max-microvolt = <2800000>;
+ 		};
+ 
++		/* camera DVDD (downstream cam_vdig 1.2 V) */
+ 		pm8953_l23: l23 {
+-			regulator-min-microvolt = <975000>;
+-			regulator-max-microvolt = <1225000>;
++			regulator-min-microvolt = <1200000>;
++			regulator-max-microvolt = <1200000>;
+ 		};
+ 	};
+ };
+@@ -641,6 +769,13 @@
+ 	/* same secure ranges as other msm8953 devices; touching them resets the SoC */
+ 	gpio-reserved-ranges = <0 4>, <135 4>;
+ 
++	cam_vio_default: cam-vio-default-state {
++		pins = "gpio130";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
+ 	gpio_key_default: gpio-key-default-state {
+ 		pins = "gpio85";
+ 		function = "gpio";
