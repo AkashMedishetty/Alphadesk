@@ -95,6 +95,7 @@ Item {
         }
         // Jarvis from the lock screen (approvals still need an unlock)
         Item {
+            visible: false
             anchors.left: parent.left
             anchors.bottom: parent.bottom
             anchors.margins: 22

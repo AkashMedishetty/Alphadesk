@@ -40,6 +40,7 @@ Item {
         spacing: 10
         Txt { visible: Store.conn !== "live" && !!Store.token; text: Store.conn === "offline" ? "Hub offline" : "Connecting…"; color: Theme.warn; font.pixelSize: 12 }
         Rectangle {
+            visible: false // assistant entry: returns with the Purple Hat redesign
             width: 26; height: 20; radius: 10
             color: Qt.rgba(127 / 255, 216 / 255, 1, 0.16)
             anchors.verticalCenter: parent.verticalCenter

@@ -42,8 +42,9 @@ Item {
             }
             Txt { text: T.fmtLongDate(home.nowD); color: "#9aa3b2"; font.pixelSize: Theme.tBase }
         }
-        // Jarvis
+        // Assistant (hidden until the redesign)
         Glass {
+            visible: false
             width: parent.width
             height: 58
             RowLayout {
