@@ -284,5 +284,7 @@ QtObject {
         customScenes = Native.manifests("scenes").filter(function (s) { return s.id && s.name; });
         if (Native.env("ORBIT_UNLOCKED") === "1") locked = false;
         Store.device("POST", "/rotate", { orientation: orientation }).then(null, function () {});
+        // a fresh shell starts with the panel on (a previous session may have left it off)
+        Store.device("POST", "/screen", { on: true }).then(null, function () {});
     }
 }
