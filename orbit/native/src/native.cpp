@@ -98,6 +98,19 @@ int Native::zoneOffset(const QString &zone) const {
     return tz.offsetFromUtc(QDateTime::currentDateTimeUtc()) / 60;
 }
 
+bool Native::saveManifest(const QString &kind, const QString &id, const QString &json) const {
+    static const QRegularExpression okKind(QStringLiteral("^(apps|scenes)$")), okId(QStringLiteral("^[a-z0-9][a-z0-9-]{0,40}$"));
+    if (!okKind.match(kind).hasMatch() || !okId.match(id).hasMatch()) return false;
+    const QString dir = m_dir + QLatin1Char('/') + kind;
+    QDir().mkpath(dir);
+    const QString p = dir + QLatin1Char('/') + id + QStringLiteral(".json");
+    if (json.isEmpty()) return QFile::remove(p) || !QFile::exists(p);
+    QSaveFile f(p);
+    if (!f.open(QIODevice::WriteOnly)) return false;
+    f.write(json.toUtf8());
+    return f.commit();
+}
+
 QVariantList Native::manifests(const QString &kind) const {
     static const QRegularExpression ok(QStringLiteral("^(apps|scenes)$"));
     QVariantList out;

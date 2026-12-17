@@ -1,27 +1,36 @@
 import QtQuick
 import Orbit
 
-// Orbit's own on-screen keyboard. Types into whatever text field has focus (Native.commitText /
-// sendKey), so every field in every app works the same. Letters, numbers, symbols and a number
-// pad; one-shot shift, double-tap caps lock, auto-capitals, key preview, held backspace repeats.
-Rectangle {
-    id: kb
+// Orbit's keyboard. Types into whatever field has focus (Native.commitText / sendKey).
+// Three modes, remembered: docked (full width), split (two halves at the edges, for thumbs; landscape),
+// floating (a small keyboard you can move). Drag the grip to resize (docked / split) or move (floating).
+// One-shot shift, double-tap caps lock, auto capitals, key preview, held backspace repeats.
+Item {
+    id: kbd
     property Item target: null
     readonly property bool wanted: !!target && target.hasOwnProperty("cursorPosition") && !target.readOnly
-    property string mode: "abc"   // abc | 123 | sym | pad
+    property string mode: Native.load("kbmode") || "docked"
+    readonly property string effMode: mode === "split" && Sys.portrait ? "docked" : mode
+    property real keyH: Number(Native.load("kbsize") || 48)
+    property string page: "abc"          // abc | 123 | sym | pad
     property bool shift: false
     property bool caps: false
     property double lastShift: 0
+    property real fx: -1
+    property real fy: -1
     readonly property bool upper: shift || caps
     readonly property int hints: target && target.inputMethodHints !== undefined ? target.inputMethodHints : 0
     readonly property bool numericOnly: (hints & Qt.ImhDigitsOnly) || (hints & Qt.ImhFormattedNumbersOnly) || (hints & Qt.ImhDialableCharactersOnly)
     readonly property bool multiline: !!target && target.hasOwnProperty("wrapMode") && !target.hasOwnProperty("acceptableInput")
-    readonly property real shownHeight: wanted ? height : 0
-    height: wanted ? rows.implicitHeight + 16 : 0
-    color: Theme.bg2
-    visible: wanted
+    readonly property real gap: 6
+    readonly property real barH: 30
+    readonly property real rowsH: rowsOf.length * keyH + (rowsOf.length - 1) * 7
+    readonly property real panelH: barH + rowsH + 14
+    /** Height the screen gives up (floating gives up none). */
+    readonly property real reserve: wanted && effMode !== "float" ? panelH : 0
 
-    onTargetChanged: { mode = numericOnly ? "pad" : "abc"; autoCap(); }
+    function setMode(m) { mode = m; Native.save("kbmode", m); }
+    onTargetChanged: { page = numericOnly ? "pad" : "abc"; autoCap(); }
 
     function autoCap() {
         caps = false;
@@ -30,9 +39,9 @@ Rectangle {
         shift = before.length === 0 || /[.!?]\s$/.test(before) || /\n$/.test(before);
     }
     function type(ch) {
-        Native.commitText(upper && kb.mode === "abc" ? ch.toUpperCase() : ch);
+        Native.commitText(upper && page === "abc" ? ch.toUpperCase() : ch);
         if (shift && !caps) shift = false;
-        if (ch === " " || ch === "." ) Qt.callLater(autoCap);
+        if (ch === " " || ch === ".") Qt.callLater(autoCap);
     }
     function key(k) { Native.sendKey(k); if (k === Qt.Key_Backspace) Qt.callLater(autoCap); }
     function tapShift() {
@@ -42,56 +51,73 @@ Rectangle {
         else shift = !shift;
         lastShift = t;
     }
-
-    readonly property var layers: ({
-        abc: [["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"], ["a", "s", "d", "f", "g", "h", "j", "k", "l"], ["⇧", "z", "x", "c", "v", "b", "n", "m", "⌫"], ["123", ",", "space", ".", "⏎", "⌄"]],
-        "123": [["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"], ["@", "#", "₹", "&", "*", "(", ")", "'", "\""], ["#+=", "-", "+", "=", "/", ";", ":", "!", "?", "⌫"], ["ABC", ",", "space", ".", "⏎", "⌄"]],
-        sym: [["[", "]", "{", "}", "<", ">", "^", "%", "~", "`"], ["\\", "|", "_", "€", "£", "$", "•", "…", "°"], ["123", "×", "÷", "§", "¶", "©", "®", "™", "⌫"], ["ABC", ",", "space", ".", "⏎", "⌄"]],
-        pad: [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], ["+", "0", "⌫"], ["ABC", "⏎", "⌄"]]
-    })
-    readonly property var rowsOf: layers[mode]
-
-    Column {
-        id: rows
-        y: 8
-        anchors.horizontalCenter: parent.horizontalCenter
-        width: kb.mode === "pad" ? Math.min(420, kb.width - 16) : kb.width - 16
-        spacing: 7
-        Repeater {
-            model: kb.rowsOf
-            Row {
-                id: krow
-                required property var modelData
-                required property int index
-                readonly property real unit: (rows.width - 9 * 6) / 10
-                anchors.horizontalCenter: parent.horizontalCenter
-                spacing: 6
-                Repeater {
-                    model: krow.modelData
-                    Key {
-                        required property string modelData
-                        label: modelData
-                        unit: kb.mode === "pad" ? (rows.width - 12) / 3 : krow.unit
-                        wide: kb.mode === "pad" ? 1 : modelData === "space" ? 4.6 : (modelData === "⏎" ? 1.6 : (modelData === "123" || modelData === "ABC" || modelData === "#+=" ? 1.3 : (modelData === "⇧" || modelData === "⌫" ? 1.45 : 1)))
-                        upper: kb.upper
-                        caps: kb.caps
-                        enterLabel: kb.multiline ? "↵" : "Go"
-                        onTapped: {
-                            switch (modelData) {
-                            case "⇧": kb.tapShift(); break;
-                            case "⌫": kb.key(Qt.Key_Backspace); break;
-                            case "⏎": kb.multiline ? kb.type("\n") : kb.key(Qt.Key_Return); break;
-                            case "space": kb.type(" "); break;
-                            case "123": kb.mode = "123"; break;
-                            case "#+=": kb.mode = "sym"; break;
-                            case "ABC": kb.mode = "abc"; break;
-                            case "⌄": if (kb.target) kb.target.focus = false; break;
-                            default: kb.type(modelData);
-                            }
-                        }
-                    }
-                }
-            }
+    function press(label) {
+        switch (label) {
+        case "⇧": tapShift(); break;
+        case "⌫": key(Qt.Key_Backspace); break;
+        case "⏎": multiline ? type("\n") : key(Qt.Key_Return); break;
+        case "space": type(" "); break;
+        case "123": page = "123"; break;
+        case "#+=": page = "sym"; break;
+        case "ABC": page = "abc"; break;
+        default: type(label);
         }
+    }
+    function units(label) {
+        if (label === "space") return effMode === "split" ? 2.6 : 4.6;
+        if (label === "⏎") return 1.6;
+        if (label === "⇧" || label === "⌫") return 1.45;
+        if (label === "123" || label === "ABC" || label === "#+=") return 1.3;
+        return 1;
+    }
+
+    readonly property var pages: ({
+        abc: [["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"], ["a", "s", "d", "f", "g", "h", "j", "k", "l"], ["⇧", "z", "x", "c", "v", "b", "n", "m", "⌫"], ["123", ",", "space", ".", "⏎"]],
+        "123": [["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"], ["@", "#", "₹", "&", "*", "(", ")", "'", "\""], ["#+=", "-", "+", "=", "/", ";", ":", "!", "?", "⌫"], ["ABC", ",", "space", ".", "⏎"]],
+        sym: [["[", "]", "{", "}", "<", ">", "^", "%", "~", "`"], ["\\", "|", "_", "€", "£", "$", "•", "…", "°"], ["123", "×", "÷", "§", "¶", "©", "®", "™", "⌫"], ["ABC", ",", "space", ".", "⏎"]],
+        pad: [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], ["+", "0", "⌫"], ["ABC", "⏎"]]
+    })
+    readonly property var rowsOf: pages[page]
+    // split mode: each row in two halves; the bottom row puts space on both sides
+    function half(row, right) {
+        if (row.indexOf("space") >= 0) return right ? ["space", ".", "⏎"] : [row[0], ",", "space"];
+        var mid = Math.ceil(row.length / 2);
+        return right ? row.slice(mid) : row.slice(0, mid);
+    }
+
+    // docked: one panel across the bottom
+    KbPanel {
+        kb: kbd
+        visible: kbd.wanted && kbd.effMode === "docked"
+        width: kbd.page === "pad" ? Math.min(460, kbd.width) : kbd.width
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+    }
+    // split: two halves at the bottom corners
+    KbPanel {
+        kb: kbd
+        visible: kbd.wanted && kbd.effMode === "split"
+        splitHalf: kbd.page !== "pad"
+        width: kbd.page === "pad" ? 340 : Math.min(400, kbd.width * 0.37)
+        anchors.left: parent.left
+        anchors.bottom: parent.bottom
+    }
+    KbPanel {
+        kb: kbd
+        visible: kbd.wanted && kbd.effMode === "split" && kbd.page !== "pad"
+        splitHalf: true
+        isRight: true
+        width: Math.min(400, kbd.width * 0.37)
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+    }
+    // floating: a small keyboard you can place anywhere
+    KbPanel {
+        kb: kbd
+        id: floatPanel
+        visible: kbd.wanted && kbd.effMode === "float"
+        width: kbd.page === "pad" ? 300 : Math.min(500, kbd.width * 0.62)
+        x: kbd.fx >= 0 ? kbd.fx : (kbd.width - width) / 2
+        y: kbd.fy >= 0 ? kbd.fy : kbd.height - height - 24
     }
 }

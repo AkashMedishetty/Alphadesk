@@ -289,6 +289,13 @@ const server = http.createServer(async (req, res) => {
 				const r = await swaymsg(`[con_id=${id}]`, url.pathname === '/apps/focus' ? 'focus' : 'kill');
 				return send(res, r.ok ? 200 : 500, { ok: r.ok }, origin);
 			}
+			case '/rotate': {
+				// the panel is natively portrait (1200x1920): 90 = landscape (the default in sway.conf)
+				const t = { landscape: '90', portrait: 'normal', 'landscape-flipped': '270', 'portrait-flipped': '180' }[String(body.orientation)];
+				if (!t) return send(res, 400, { error: 'orientation must be landscape, portrait, landscape-flipped or portrait-flipped' }, origin);
+				const r = await swaymsg('output', 'DSI-1', 'transform', t);
+				return send(res, r.ok ? 200 : 500, { ok: r.ok }, origin);
+			}
 			case '/screen': {
 				// panel power (the shell shows its lock screen first)
 				const r = await swaymsg('output', '*', 'power', body.on === false ? 'off' : 'on');

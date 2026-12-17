@@ -18,7 +18,7 @@ Item {
     Rectangle {
         id: panel
         width: parent.width
-        height: Math.min(parent.height - 20, 560)
+        height: Sys.portrait ? parent.height - 40 : Math.min(parent.height - 20, 560)
         y: Sys.shade ? 0 : -height - 10
         Behavior on y { NumberAnimation { duration: Theme.slow; easing.type: Easing.OutBack; easing.overshoot: 0.7 } }
         color: Theme.bg2
@@ -27,15 +27,18 @@ Item {
         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line; visible: false }
         MouseArea { anchors.fill: parent }
 
-        Row {
-            x: 40; y: 26
-            width: parent.width - 80
+        Grid {
+            x: Sys.portrait ? 28 : 40; y: 26
+            width: parent.width - 2 * x
             height: parent.height - 70
-            spacing: 32
+            columns: Sys.portrait ? 1 : 2
+            columnSpacing: 32
+            rowSpacing: 22
 
             // ── controls ──
             Column {
-                width: 400
+                id: ctl
+                width: Sys.portrait ? parent.width : 400
                 spacing: 14
                 Row {
                     spacing: 12
@@ -120,6 +123,14 @@ Item {
                 }
                 Row {
                     spacing: 8
+                    MonoLabel { text: "Screen"; anchors.verticalCenter: parent.verticalCenter; width: 58 }
+                    Repeater {
+                        model: [["landscape", "Landscape"], ["portrait", "Portrait"]]
+                        Chip { required property var modelData; text: modelData[1]; implicitHeight: 34; checked: Sys.orientation === modelData[0]; onClicked: Sys.setOrientation(modelData[0]) }
+                    }
+                }
+                Row {
+                    spacing: 8
                     Btn { small: true; icon: "approvals"; text: "Lock"; onClicked: Sys.lock() }
                     Btn { small: true; icon: "settings"; text: "Settings"; onClicked: Sys.open("settings") }
                     Btn { small: true; kind: "ghost"; icon: "refresh"; text: "Restart"; onClicked: Store.device("POST", "/power", { action: "restart" }).then(null, function (e) { Store.toast("urgent", e.message); }) }
@@ -129,8 +140,8 @@ Item {
 
             // ── notifications ──
             Column {
-                width: parent.width - 432
-                height: parent.height
+                width: Sys.portrait ? parent.width : parent.width - 432
+                height: Sys.portrait ? parent.height - ctl.height - 22 : parent.height
                 spacing: 12
                 RowLayout {
                     width: parent.width

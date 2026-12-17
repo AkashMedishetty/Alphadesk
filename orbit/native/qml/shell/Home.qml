@@ -29,11 +29,19 @@ Item {
     onVisibleChanged: if (visible) arrive()
     Component.onCompleted: arrive()
 
+    readonly property bool port: Sys.portrait
+    Flickable {
+    id: flick
+    anchors.fill: parent
+    anchors.bottomMargin: 100
+    clip: true
+    contentHeight: Math.max(height, appsCol.y + appsCol.height + 24, dayCol.y + dayCol.height + 24)
+    boundsBehavior: Flickable.StopAtBounds
     // ── left: the day ──
     Column {
         id: dayCol
-        x: 56; y: 26
-        width: 392
+        x: home.port ? 32 : 56; y: home.port ? 20 : 26
+        width: home.port ? home.width - 64 : 392
         spacing: 18
         Reveal {
             id: r1
@@ -150,9 +158,9 @@ Item {
     // ── right: scenes and apps ──
     Column {
         id: appsCol
-        x: dayCol.x + dayCol.width + 56
-        y: 30
-        width: home.width - x - 44
+        x: home.port ? 32 : dayCol.x + dayCol.width + 56
+        y: home.port ? dayCol.y + dayCol.height + 28 : 30
+        width: home.port ? home.width - 64 : home.width - x - 44
         spacing: 16
         Reveal {
             id: r5
@@ -201,6 +209,7 @@ Item {
                             badge: home.badgeFor(modelData.id)
                             opacity: modelData.needsHub && !Store.token ? 0.4 : 1
                             onClicked: Sys.open(modelData.id)
+                            onPressAndHold: { menu.app = modelData; menu.at = mapToItem(home, width / 2, height / 2); }
                         }
                     }
                 }
@@ -208,10 +217,64 @@ Item {
         }
     }
 
+    }
+
     Dock {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 18
         badgeFor: home.badgeFor
+    }
+
+    // long-press menu on an app: open, or open beside the app you were using
+    Item {
+        id: menu
+        property var app: null
+        property point at: Qt.point(0, 0)
+        anchors.fill: parent
+        visible: !!app
+        z: 20
+        MouseArea { anchors.fill: parent; onClicked: menu.app = null }
+        Rectangle {
+            x: Math.max(16, Math.min(parent.width - width - 16, menu.at.x - width / 2))
+            y: Math.max(16, Math.min(parent.height - height - 16, menu.at.y + 40))
+            width: 220
+            height: mc.implicitHeight + 12
+            radius: Theme.rLg
+            color: Theme.surface
+            border.width: 1
+            border.color: Theme.line2
+            scale: menu.visible ? 1 : 0.9
+            Behavior on scale { NumberAnimation { duration: Theme.med; easing.type: Easing.OutBack } }
+            Column {
+                id: mc
+                y: 6
+                width: parent.width
+                Repeater {
+                    model: menu.app ? ([{ t: "Open", k: "open" }].concat(menu.app.kind === "qml" && Sys.running.length && Sys.recents[0] !== menu.app.id ? [{ t: "Open beside " + (Sys.appById(Sys.recents[0]) || { name: "" }).name, k: "split" }] : [])) : []
+                    Item {
+                        required property var modelData
+                        width: mc.width
+                        height: 46
+                        Row {
+                            x: 16
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 10
+                            Dot { tone: modelData.k === "split" ? "accent" : "strong"; anchors.verticalCenter: parent.verticalCenter }
+                            Txt { text: modelData.t; font.pixelSize: Theme.tSm + 1; anchors.verticalCenter: parent.verticalCenter }
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: {
+                                var id = menu.app.id;
+                                menu.app = null;
+                                if (modelData.k === "split") { Sys.app = Sys.recents[0]; Sys.openSplit(id); }
+                                else Sys.open(id);
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

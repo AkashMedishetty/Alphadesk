@@ -22,13 +22,82 @@ QtObject {
         { id: "clock", name: "Clock", icon: "clock", color: "#3a4150", kind: "qml", file: "apps/ClockApp.qml" },
         { id: "notes", name: "Notes", icon: "edit", color: "#d9a514", kind: "qml", file: "apps/NotesApp.qml" },
         { id: "devices", name: "Devices", icon: "devices", color: "#4a90a4", kind: "route", app: "work", route: "/devices", needsHub: true },
-        { id: "settings", name: "Settings", icon: "settings", color: "#596273", kind: "qml", file: "apps/SettingsApp.qml" }
+        { id: "settings", name: "Settings", icon: "settings", color: "#596273", kind: "qml", file: "apps/SettingsApp.qml" },
+        { id: "mail", name: "Mail", icon: "mail", kind: "qml", file: "apps/MailApp.qml", needsHub: true },
+        { id: "calendar", name: "Calendar", icon: "events", kind: "qml", file: "apps/CalendarApp.qml" },
+        { id: "files", name: "Files", icon: "clipboard", kind: "qml", file: "apps/FilesApp.qml" },
+        { id: "docs", name: "Documents", icon: "edit", kind: "qml", file: "apps/DocsApp.qml" },
+        { id: "photos", name: "Photos", icon: "screen", kind: "qml", file: "apps/PhotosApp.qml" },
+        { id: "music", name: "Music", icon: "bell", kind: "qml", file: "apps/MusicApp.qml" },
+        { id: "videos", name: "Videos", icon: "play", kind: "qml", file: "apps/VideosApp.qml" },
+        { id: "browser", name: "Browser", icon: "link", kind: "qml", file: "apps/BrowserApp.qml" },
+        { id: "calculator", name: "Calculator", icon: "plus", kind: "qml", file: "apps/CalculatorApp.qml" },
+        { id: "terminal", name: "Terminal", icon: "terminal", kind: "qml", file: "apps/TerminalApp.qml" },
+        { id: "store", name: "App Store", icon: "devices", kind: "qml", file: "apps/StoreApp.qml" },
+        { id: "youtube", name: "YouTube", icon: "play", kind: "web", url: "https://www.youtube.com/" },
+        { id: "instagram", name: "Instagram", icon: "screen", kind: "web", url: "https://www.instagram.com/" }
     ]
     property var customApps: []
+    /** Per-app launch arguments, e.g. appArgs.docs = { path } — apps read and clear their own entry. */
+    property var appArgs: ({})
+    function setArgs(id, args) { var a = Object.assign({}, appArgs); a[id] = args; appArgs = a; }
+    /** Open a file with the app for its kind (Files.kindOf): images, audio, video, documents, text. */
+    function openFile(path, kind) {
+        var k = kind || Files.kindOf(path);
+        var target = { image: "photos", audio: "music", video: "videos", pdf: "docs", sheet: "docs", doc: "docs", slides: "docs", text: "docs", html: "browser" }[k];
+        if (!target) { Store.toast("info", "No app opens this file yet."); return; }
+        setArgs(target, { path: path, kind: k });
+        open(target);
+    }
+    /** Install / remove a user app from a manifest (kinds: web, command, route, scene). */
+    function installApp(m) {
+        if (!m || !m.id || !m.name || !m.kind) return false;
+        Native.saveManifest("apps", m.id, JSON.stringify(m));
+        customApps = customApps.filter(function (a) { return a.id !== m.id; }).concat([m]);
+        Store.toast("success", m.name + " added to Home");
+        return true;
+    }
+    function uninstallApp(id) {
+        Native.saveManifest("apps", id, "");
+        customApps = customApps.filter(function (a) { return a.id !== id; });
+    }
     readonly property var apps: builtinApps.concat(customApps)
     function appById(id) { for (var i = 0; i < apps.length; i++) if (apps[i].id === id) return apps[i]; return null; }
 
     property string app: ""          // the app on screen ("" = home)
+    // ─── multitasking: a second app beside (landscape) or below (portrait) the first ───
+    property string splitApp: ""
+    property real splitRatio: 0.5
+    property string focusPane: "a"   // "a" = app, "b" = splitApp
+    function openSplit(id) {
+        var a = appById(id);
+        if (!a || a.kind !== "qml" || id === app || !app) return false;
+        var r = running.filter(function (x) { return x !== id; });
+        r.push(id);
+        running = r;
+        splitApp = id;
+        splitRatio = 0.5;
+        focusPane = "b";
+        switcher = false;
+        shade = false;
+        return true;
+    }
+    function closeSplit(keep) {
+        // keep = "a" keeps the first app, "b" makes the second one full screen
+        if (keep === "b" && splitApp) app = splitApp;
+        splitApp = "";
+        focusPane = "a";
+    }
+    readonly property string focusedApp: splitApp && focusPane === "b" ? splitApp : app
+
+    // ─── orientation ───
+    property bool portrait: false                      // set by the window
+    property string orientation: Native.load("orientation") || "landscape"
+    function setOrientation(o) {
+        orientation = o;
+        Native.save("orientation", o);
+        Store.device("POST", "/rotate", { orientation: o }).then(null, function (e) { Store.toast("urgent", e.message); });
+    }
     property var running: []         // qml apps kept alive, most recent last
     property var thumbs: ({})        // app id → screenshot url for the switcher
     property bool shade: false
@@ -59,14 +128,18 @@ QtObject {
             return;
         }
         if (route) { if (id === "work") Store.go(route); }
+        if (splitApp === id) { focusPane = "b"; return; }   // already beside: focus it
+        if (splitApp && focusPane === "b") { var rr = running.filter(function (x) { return x !== id; }); rr.push(id); running = rr; splitApp = id; return; }
         var r = running.filter(function (x) { return x !== id; });
         r.push(id);
         if (r.length > 8) r.shift();
         running = r;
         app = id;
     }
-    function home() { shade = false; switcher = false; assistant = false; app = ""; }
+    function home() { shade = false; switcher = false; assistant = false; splitApp = ""; focusPane = "a"; app = ""; }
     function close(id) {
+        if (splitApp === id) splitApp = "";
+        if (app === id && splitApp) { app = splitApp; splitApp = ""; }
         running = running.filter(function (x) { return x !== id; });
         var t = Object.assign({}, thumbs); delete t[id]; thumbs = t;
         if (app === id) app = "";
@@ -206,5 +279,6 @@ QtObject {
         customApps = Native.manifests("apps").filter(function (a) { return a.id && a.name && a.kind; });
         customScenes = Native.manifests("scenes").filter(function (s) { return s.id && s.name; });
         if (Native.env("ORBIT_UNLOCKED") === "1") locked = false;
+        if (orientation !== "landscape") Store.device("POST", "/rotate", { orientation: orientation }).then(null, function () {});
     }
 }

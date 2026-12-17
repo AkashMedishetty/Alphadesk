@@ -6,12 +6,15 @@ import Orbit
 // keyboard and toasts. Apps live in apps/; the work app is apps/WorkApp.qml.
 Window {
     id: win
-    width: 960
+    width: Number(Native.env("ORBIT_TEST_WIDTH") || 960)
     height: Number(Native.env("ORBIT_TEST_HEIGHT") || 600)
     visible: true
-    color: "#0b0d14"
+    color: Theme.bg
     title: "Orbit"
     visibility: Native.env("ORBIT_WINDOWED") === "1" ? Window.Windowed : Window.FullScreen
+    onWidthChanged: Sys.portrait = height > width
+    onHeightChanged: Sys.portrait = height > width
+    Component.onCompleted: Sys.portrait = height > width
 
     readonly property bool firstRun: !Store.token
     readonly property bool gesturesOn: !Sys.locked && !Sys.night && !firstRun
@@ -37,7 +40,7 @@ Window {
     }
     function openSwitcher() { leaveApp(function () { Sys.switcher = true; }); }
     function goBack() {
-        var l = Sys.app ? appLoader(Sys.app) : null;
+        var l = Sys.focusedApp ? appLoader(Sys.focusedApp) : null;
         if (l && l.item && l.item.back && l.item.back()) return;
         if (Sys.app) goHome();
     }
@@ -47,7 +50,8 @@ Window {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.bottom: kb.top
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: kb.reserve
 
         Wallpaper { anchors.fill: parent }
 
@@ -64,6 +68,11 @@ Window {
             anchors.top: bar.bottom
             anchors.bottom: parent.bottom
             width: parent.width
+            // split view: pane a = Sys.app, pane b = Sys.splitApp, separated by the divider
+            readonly property bool split: Sys.splitApp !== "" && Sys.app !== ""
+            readonly property bool vertical: Sys.portrait
+            readonly property real gap: 12
+            readonly property real cut: (vertical ? height : width) * Sys.splitRatio
             Repeater {
                 model: Sys.running
                 Loader {
@@ -71,14 +80,71 @@ Window {
                     required property string modelData
                     readonly property string appId: modelData
                     readonly property var app: Sys.appById(modelData)
-                    width: host.width
-                    height: host.height
-                    visible: Sys.app === appId
+                    readonly property bool paneA: Sys.app === appId
+                    readonly property bool paneB: host.split && Sys.splitApp === appId
+                    x: paneB && !host.vertical ? host.cut + host.gap / 2 : 0
+                    y: paneB && host.vertical ? host.cut + host.gap / 2 : 0
+                    width: !host.split || host.vertical ? host.width : (paneA ? host.cut - host.gap / 2 : host.width - host.cut - host.gap / 2)
+                    height: !host.split || !host.vertical ? host.height : (paneA ? host.cut - host.gap / 2 : host.height - host.cut - host.gap / 2)
+                    visible: paneA || paneB
+                    clip: host.split
                     source: app && app.kind === "qml" ? app.file : (app && app.qml ? "file://" + app.qml : "")
                     onVisibleChanged: if (visible) openAnim.restart()
-                    Rectangle { anchors.fill: parent; color: Theme.bg; z: -1 }
-                    NumberAnimation { id: openAnim; target: ld; property: "opacity"; from: 0.5; to: 1; duration: 140 }
+                    Rectangle { anchors.fill: parent; color: Theme.bg; z: -1; radius: host.split ? Theme.r : 0 }
+                    NumberAnimation { id: openAnim; target: ld; property: "opacity"; from: 0.4; to: 1; duration: Theme.med; easing.type: Easing.OutQuint }
+                    // tapping a pane focuses it (keyboard, back gesture, the focus dot)
+                    TapHandler { gesturePolicy: TapHandler.DragThreshold; grabPermissions: PointerHandler.TakeOverForbidden; onPressedChanged: if (pressed && host.split) Sys.focusPane = ld.paneB ? "b" : "a" }
                 }
+            }
+            // the divider: a capsule with a dot; drag it, it snaps to ⅓ · ½ · ⅔; drag to an edge to close
+            Item {
+                id: divider
+                visible: host.split
+                readonly property real pos: host.cut
+                x: host.vertical ? 0 : pos - width / 2
+                y: host.vertical ? pos - height / 2 : 0
+                width: host.vertical ? host.width : 36
+                height: host.vertical ? 36 : host.height
+                z: 5
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: host.vertical ? 64 : 6
+                    height: host.vertical ? 6 : 64
+                    radius: 3
+                    color: dragDiv.pressed ? Theme.accent : Theme.strong
+                    Behavior on color { ColorAnimation { duration: Theme.fast } }
+                }
+                MouseArea {
+                    id: dragDiv
+                    anchors.fill: parent
+                    preventStealing: true
+                    onPositionChanged: function (e) {
+                        var p = host.vertical ? mapToItem(host, e.x, e.y).y / host.height : mapToItem(host, e.x, e.y).x / host.width;
+                        Sys.splitRatio = Math.max(0.12, Math.min(0.88, p));
+                    }
+                    onReleased: {
+                        var r = Sys.splitRatio;
+                        if (r < 0.2) { Sys.closeSplit("b"); return; }
+                        if (r > 0.8) { Sys.closeSplit("a"); return; }
+                        var snaps = [1 / 3, 0.5, 2 / 3], best = snaps[0];
+                        snaps.forEach(function (sn) { if (Math.abs(sn - r) < Math.abs(best - r)) best = sn; });
+                        snapAnim.to = best;
+                        snapAnim.restart();
+                    }
+                }
+                NumberAnimation { id: snapAnim; target: Sys; property: "splitRatio"; duration: Theme.slow; easing.type: Easing.OutBack }
+            }
+            // which pane has focus: a small blue dot at its top edge
+            Rectangle {
+                visible: host.split
+                z: 6
+                width: 8; height: 8; radius: 4
+                color: Theme.accent
+                readonly property bool b: Sys.focusPane === "b"
+                x: host.vertical ? host.width / 2 - 4 : (b ? host.cut + (host.width - host.cut) / 2 : host.cut / 2) - 4
+                y: host.vertical ? (b ? host.cut + host.gap / 2 + 4 : 4) : 4
+                Behavior on x { NumberAnimation { duration: Theme.med; easing.type: Easing.OutBack } }
+                Behavior on y { NumberAnimation { duration: Theme.med; easing.type: Easing.OutBack } }
             }
         }
 
@@ -154,9 +220,7 @@ Window {
     Keyboard {
         id: kb
         target: win.activeFocusItem
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
+        anchors.fill: parent
         z: 100
     }
 
@@ -204,6 +268,8 @@ Window {
             if (r.indexOf("!ask:") === 0) Store.ask(r.slice(5));
             else if (r.indexOf("!theme:") === 0) Store.setTheme(r.slice(7));
             else if (r.indexOf("!app:") === 0) Sys.open(r.slice(5));
+            else if (r.indexOf("!split:") === 0) Sys.openSplit(r.slice(7));
+            else if (r.indexOf("!kbmode:") === 0) kb.setMode(r.slice(8));
             else if (r.indexOf("!scene:") === 0) Sys.setScene(r.slice(7));
             else if (r === "!home") Sys.home();
             else if (r === "!lock") Sys.lock();

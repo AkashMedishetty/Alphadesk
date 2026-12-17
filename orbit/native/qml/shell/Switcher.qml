@@ -4,9 +4,9 @@ import Orbit
 // App switcher: recent apps as cards (last screenshot), tap to open, swipe a card up to close.
 Item {
     id: sw
-    Rectangle { anchors.fill: parent; color: "#05060a"; opacity: 0.88 }
+    Rectangle { anchors.fill: parent; color: Theme.bg2; opacity: 0.97 }
     MouseArea { anchors.fill: parent; onClicked: Sys.switcher = false }
-    Txt { visible: !Sys.recents.length; anchors.centerIn: parent; text: "No recent apps"; color: "#9aa3b2"; font.pixelSize: Theme.tMd }
+    Txt { visible: !Sys.recents.length; anchors.centerIn: parent; text: "No recent apps."; color: Theme.text3; font.pixelSize: Theme.tMd }
     ListView {
         id: list
         anchors.fill: parent
@@ -30,7 +30,7 @@ Item {
                 Row {
                     spacing: 8
                     AppIcon { app: card.app; size: 26; showLabel: false; width: 26; height: 26 }
-                    Txt { text: card.app ? card.app.name : ""; color: "#ffffff"; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter }
+                    Txt { text: card.app ? card.app.name : ""; font.weight: Font.Medium; anchors.verticalCenter: parent.verticalCenter }
                 }
                 Rectangle {
                     width: parent.width
@@ -39,10 +39,18 @@ Item {
                     color: Theme.bg
                     clip: true
                     border.width: 1
-                    border.color: Qt.rgba(1, 1, 1, 0.15)
+                    border.color: Theme.line2
                     Image { anchors.fill: parent; anchors.margins: 1; source: Sys.thumbs[card.modelData] || ""; fillMode: Image.PreserveAspectCrop; smooth: true }
                     AppIcon { visible: !Sys.thumbs[card.modelData]; anchors.centerIn: parent; app: card.app; showLabel: false }
                 }
+            }
+            Chip {
+                visible: !!Sys.app && card.modelData !== Sys.app && !!card.app && card.app.kind === "qml"
+                anchors.horizontalCenter: cc.horizontalCenter
+                y: cc.y + cc.height + 16
+                text: "Open beside " + ((Sys.appById(Sys.app) || { name: "" }).name)
+                implicitHeight: 36
+                onClicked: Sys.openSplit(card.modelData)
             }
             MouseArea {
                 anchors.fill: cc

@@ -11,7 +11,7 @@
 static const QStringList kImages = { "png", "jpg", "jpeg", "gif", "webp", "bmp", "svg" };
 static const QStringList kAudio = { "mp3", "m4a", "aac", "ogg", "opus", "flac", "wav" };
 static const QStringList kVideo = { "mp4", "m4v", "mkv", "webm", "mov", "avi" };
-static const QStringList kText = { "txt", "md", "json", "csv", "log", "conf", "ini", "yaml", "yml", "sh", "js", "ts", "py", "qml", "xml" };
+static const QStringList kText = { "txt", "md", "json", "log", "conf", "ini", "yaml", "yml", "sh", "js", "ts", "py", "qml", "xml" };
 
 QString Files::home() const { return QDir::homePath(); }
 
@@ -29,6 +29,9 @@ QString Files::kindOf(const QString &path) const {
     if (kAudio.contains(s)) return QStringLiteral("audio");
     if (kVideo.contains(s)) return QStringLiteral("video");
     if (s == QLatin1String("pdf")) return QStringLiteral("pdf");
+    if (s == QLatin1String("xlsx") || s == QLatin1String("xls") || s == QLatin1String("csv") || s == QLatin1String("ods")) return QStringLiteral("sheet");
+    if (s == QLatin1String("docx") || s == QLatin1String("doc") || s == QLatin1String("odt") || s == QLatin1String("rtf")) return QStringLiteral("doc");
+    if (s == QLatin1String("pptx") || s == QLatin1String("ppt") || s == QLatin1String("odp") || s == QLatin1String("key")) return QStringLiteral("slides");
     if (s == QLatin1String("html") || s == QLatin1String("htm")) return QStringLiteral("html");
     if (kText.contains(s)) return QStringLiteral("text");
     return QStringLiteral("file");

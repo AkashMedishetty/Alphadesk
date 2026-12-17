@@ -49,6 +49,8 @@ public:
     Q_INVOKABLE int zoneOffset(const QString &zone) const;
     /** Custom app / scene manifests: JSON objects from /etc/orbit/<kind>.d and <state>/<kind>. */
     Q_INVOKABLE QVariantList manifests(const QString &kind) const;
+    /** Write (or with "" remove) a user manifest: <state>/<kind>/<id>.json (kind apps|scenes). */
+    Q_INVOKABLE bool saveManifest(const QString &kind, const QString &id, const QString &json) const;
     double lastInput() const { return m_lastInput; }
 
     /** Socket for `orbit --send <command>` (hardware keys bound in sway). */

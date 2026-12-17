@@ -51,8 +51,9 @@ Item {
 
         // ── left: mark, date, time, next cue ──
         Column {
-            x: 64
-            y: 64
+            id: dayCol
+            x: Sys.portrait ? 48 : 64
+            y: Sys.portrait ? 72 : 64
             spacing: 0
             PheMark { id: mark; width: 112; Component.onCompleted: play("breathe", true) }
             Item { width: 1; height: 30 }
@@ -102,16 +103,16 @@ Item {
 
         // ── right: waiting notifications ──
         Column {
-            x: parent.width - width - 56
-            y: 100
-            width: 340
+            x: Sys.portrait ? 48 : parent.width - width - 56
+            y: Sys.portrait ? dayCol.y + dayCol.height + 36 : 100
+            width: Sys.portrait ? parent.width - 96 : 340
             spacing: 10
             Repeater {
                 model: lk.latest
                 Card {
                     required property var modelData
                     required property int index
-                    width: 340
+                    width: parent.width
                     height: nc.implicitHeight + 28
                     opacity: 0
                     Component.onCompleted: appear.start()
