@@ -12,7 +12,12 @@ Status: **stage 1 boots on the real tablet** (2026-12-17, from RAM via `fastboot
 | Touch | Goodix GT9111 (ID 9111, fw 202d) registers as input |
 | Volume up / hall sensor (gpio-keys) | registered |
 | USB device mode | works: Mac sees "Orbit OS TB-8704 debug" (CDC-NCM), ping ~1.5 ms |
-| Power / volume-down keys, battery, charger | stage 1d: PON, smbchg and FG now built in (not yet re-tested) |
+| Boot time to test system (stage 1d) | 2.3 s (16.4 s before PON/charger/FG were built in) |
+| Touch events (30 s live test) | ~14,800 events from taps/swipes |
+| Volume down (PON RESIN) / volume up (gpio-keys) | press events received |
+| Power key (PON) | registers as `pm8941_pwrkey`; live event test inconclusive, re-test |
+| Battery (PMI8950 FG) | 94 %, 4.396 V, 33 °C, health good, 4850 mAh design |
+| Charger (smbchg) | charging from a Mac port (CDP), up to 1.5 A, 4.40 V limit |
 
 Fixed on the way: PM8953 S3 must be 1.224 V — the downstream 1.225 V is not a step of that
 regulator and made the whole RPM regulator probe fail (no USB, touch or eMMC).
