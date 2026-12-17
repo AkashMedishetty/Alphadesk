@@ -71,7 +71,7 @@ aarch64-linux-gnu-gcc -static -Os -s -o "$RD/bin/reboot-bootloader" "$HERE/initr
 
 # ---------- Android boot image (kernel + appended DTB, booted by lk2nd) ----------
 cat "$KDIR/arch/arm64/boot/Image.gz" "$KDIR/arch/arm64/boot/dts/qcom/msm8953-lenovo-tb8704.dtb" > "$OUT/Image.gz-dtb"
-CMDLINE="console=tty0 fbcon=font:TER16x32 loglevel=7 clk_ignore_unused pd_ignore_unused rdinit=/init"
+CMDLINE="console=tty0 consoleblank=0 fbcon=font:TER16x32 loglevel=7 clk_ignore_unused pd_ignore_unused rdinit=/init"
 $MKBOOTIMG \
 	--kernel "$OUT/Image.gz-dtb" \
 	--ramdisk "$OUT/initramfs.cpio.gz" \

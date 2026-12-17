@@ -385,43 +385,32 @@ static const struct drm_panel_funcs tb8704_innolux_panel_funcs = {
 	.get_modes = tb8704_innolux_get_modes,
 };
 
+/*
+ * The NT51021B is not a DCS brightness controller: its PWM output (which drives the
+ * external backlight chip enabled by GPIO 46) is page-0 register 0x9F. The generated
+ * init sequence writes 0x9F = 0x00, and DCS 0x51 is ignored, so with the generated
+ * DCS backlight the screen stayed dark (stage 2a on the tablet, 2026-12-17).
+ * Same unlock (0x8f 0xa5) / page select (0x83, 0x84) / lock (0x8f 0x00) framing as the
+ * vendor off sequence. The panel does not answer reads, so there is no get_brightness.
+ */
 static int tb8704_innolux_bl_update_status(struct backlight_device *bl)
 {
 	struct mipi_dsi_device *dsi = bl_get_data(bl);
-	u16 brightness = backlight_get_brightness(bl);
-	int ret;
+	struct mipi_dsi_multi_context dsi_ctx = { .dsi = dsi };
+	u8 level = backlight_get_brightness(bl);
 
-	dsi->mode_flags &= ~MIPI_DSI_MODE_LPM;
+	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0x8f, 0xa5);
+	mipi_dsi_usleep_range(&dsi_ctx, 1000, 2000);
+	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0x83, 0x00);
+	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0x84, 0x00);
+	mipi_dsi_generic_write_multi(&dsi_ctx, (u8[]){ 0x9f, level }, 2);
+	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0x8f, 0x00);
 
-	ret = mipi_dsi_dcs_set_display_brightness(dsi, brightness);
-	if (ret < 0)
-		return ret;
-
-	dsi->mode_flags |= MIPI_DSI_MODE_LPM;
-
-	return 0;
-}
-
-static int tb8704_innolux_bl_get_brightness(struct backlight_device *bl)
-{
-	struct mipi_dsi_device *dsi = bl_get_data(bl);
-	u16 brightness;
-	int ret;
-
-	dsi->mode_flags &= ~MIPI_DSI_MODE_LPM;
-
-	ret = mipi_dsi_dcs_get_display_brightness(dsi, &brightness);
-	if (ret < 0)
-		return ret;
-
-	dsi->mode_flags |= MIPI_DSI_MODE_LPM;
-
-	return brightness & 0xff;
+	return dsi_ctx.accum_err;
 }
 
 static const struct backlight_ops tb8704_innolux_bl_ops = {
 	.update_status = tb8704_innolux_bl_update_status,
-	.get_brightness = tb8704_innolux_bl_get_brightness,
 };
 
 static struct backlight_device *

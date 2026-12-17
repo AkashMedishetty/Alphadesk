@@ -150,9 +150,15 @@ dmesg | grep -iE "msm_dpu|msm_mdp|mdp5|dsi|panel|tb8704|drm" | tail -8 | fold -w
 bl=$(ls -d /sys/class/backlight/* 2>/dev/null | head -1)
 if [ -n "$bl" ]; then
 	say "  backlight $(basename $bl): $(cat $bl/brightness)/$(cat $bl/max_brightness)"
-	say "  BRIGHTNESS TEST: dim for 2 s, then full"
-	echo 30 > "$bl/brightness"; sleep 2; echo 255 > "$bl/brightness"
-	say "  brightness test done (now $(cat $bl/brightness))"
+	say "  DISPLAY TEST: white 3 s, dim 3 s, back to text"
+	echo 0 > /sys/class/graphics/fb0/blank 2>/dev/null
+	echo 255 > "$bl/brightness"
+	# fill the whole framebuffer white (XRGB8888) so a lit panel is unmistakable
+	tr '\000' '\377' < /dev/zero | dd of=/dev/fb0 bs=4864 count=1920 2>/dev/null
+	sleep 3
+	echo 30 > "$bl/brightness"; sleep 3; echo 255 > "$bl/brightness"
+	clear > /dev/tty0 2>/dev/null
+	say "  display test done (brightness $(cat $bl/brightness))"
 else
 	say "  backlight: none (panel driver not bound)"
 fi
