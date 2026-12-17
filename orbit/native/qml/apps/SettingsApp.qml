@@ -166,8 +166,8 @@ Item {
                 Card {
                     required property var modelData
                     width: parent.width
-                    height: Math.max(64, gc.implicitHeight + 24)
-                    Column { id: gc; x: 18; width: parent.width - 36; spacing: 3; anchors.verticalCenter: parent.verticalCenter; Txt { width: parent.width; text: modelData[0]; font.weight: Font.Medium } Txt { width: parent.width; text: modelData[1]; color: Theme.text2; font.pixelSize: Theme.tSm } }
+                    height: Math.max(64, gcol.implicitHeight + 24)
+                    Column { id: gcol; x: 18; width: parent.width - 36; spacing: 3; anchors.verticalCenter: parent.verticalCenter; Txt { width: parent.width; text: modelData[0]; font.weight: Font.Medium } Txt { width: parent.width; text: modelData[1]; color: Theme.text2; font.pixelSize: Theme.tSm } }
                 }
             }
             SectionHead { title: "Keyboard" }
