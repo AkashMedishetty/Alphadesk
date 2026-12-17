@@ -4,8 +4,8 @@
 # (tb8704-boot.sh --stay), with the microSD card in the tablet's slot.
 #
 # Safety: writes ONLY /dev/mmcblk1, and only if the tablet's kernel reports it as an SD card
-# (type "SD") smaller than the 16 GB eMMC. It shows the card and asks for "yes" first, then
-# reads the card back on the tablet and compares checksums with the image.
+# (type "SD") while mmcblk0 reports as the built-in eMMC (type "MMC"). It shows the card and
+# asks for "yes" first, then reads the card back on the tablet and compares checksums.
 set -euo pipefail
 
 IMG="${1:-/Volumes/PHE/orbit-os/orbit-os-tb8704.img.gz}"
@@ -22,10 +22,11 @@ tablet() {   # run one command line in the tablet's debug shell, print its outpu
 [ -f "$IMG" ] || die "image not found: $IMG (run tools/build-rootfs.sh first)"
 ping -c 1 -t 2 "$TABLET_IP" >/dev/null 2>&1 || die "tablet not reachable at $TABLET_IP: run tb8704-boot.sh --stay first"
 
-info="$(tablet 'echo "TYPE=$(cat /sys/block/mmcblk1/device/type 2>/dev/null) SECTORS=$(cat /sys/block/mmcblk1/size 2>/dev/null) NAME=$(cat /sys/block/mmcblk1/device/name 2>/dev/null) EMMC=$(cat /sys/block/mmcblk0/size 2>/dev/null) MOUNTED=$(grep -c mmcblk1 /proc/mounts)"')"
-eval "$(echo "$info" | grep -o 'TYPE=[^ ]* SECTORS=[^ ]* NAME=[^ ]* EMMC=[^ ]* MOUNTED=[^ ]*')" || die "could not read the card info: $info"
+info="$(tablet 'echo "TYPE=$(cat /sys/block/mmcblk1/device/type 2>/dev/null) SECTORS=$(cat /sys/block/mmcblk1/size 2>/dev/null) NAME=$(cat /sys/block/mmcblk1/device/name 2>/dev/null) EMMCTYPE=$(cat /sys/block/mmcblk0/device/type 2>/dev/null) EMMC=$(cat /sys/block/mmcblk0/size 2>/dev/null) MOUNTED=$(grep -c mmcblk1 /proc/mounts)"')"
+eval "$(echo "$info" | grep -o 'TYPE=[^ ]* SECTORS=[^ ]* NAME=[^ ]* EMMCTYPE=[^ ]* EMMC=[^ ]* MOUNTED=[^ ]*')" || die "could not read the card info: $info"
 [ "${TYPE:-}" = "SD" ] || die "mmcblk1 is not an SD card (type '${TYPE:-none}'): is the microSD inserted?"
-[ "${SECTORS:-0}" -gt 0 ] && [ "${SECTORS}" -lt "${EMMC:-0}" ] || die "unexpected sizes (card ${SECTORS:-?}, eMMC ${EMMC:-?} sectors)"
+[ "${EMMCTYPE:-}" = "MMC" ] || die "mmcblk0 is not the built-in eMMC (type '${EMMCTYPE:-none}'): refusing"
+[ "${SECTORS:-0}" -gt 0 ] && [ "${SECTORS}" != "${EMMC:-0}" ] || die "unexpected sizes (card ${SECTORS:-?}, eMMC ${EMMC:-?} sectors)"
 [ "${MOUNTED:-1}" = 0 ] || die "the card is mounted on the tablet (the OS is running from it?): boot with tb8704-boot.sh --stay"
 CARD_GB=$(( SECTORS / 2 / 1024 / 1024 ))
 RAW=$(gunzip -c "$IMG" | wc -c | tr -d ' ')
