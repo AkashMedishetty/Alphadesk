@@ -12,7 +12,8 @@ if(COMMAND qt_policy)
 endif()
 qt_standard_project_setup()
 
-qt_add_executable(orbit src/main.cpp src/native.cpp src/native.h src/files.cpp src/files.h src/shell.cpp src/shell.h)
+qt_add_executable(orbit src/main.cpp src/native.cpp src/native.h src/files.cpp src/files.h src/shell.cpp src/shell.h
+    src/docs.cpp src/docs.h src/ooxml.cpp src/ooxml.h src/sheetmodel.cpp src/sheetmodel.h)
 
 file(GLOB_RECURSE ORBIT_QML RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS qml/*.qml qml/*.js)
 set_source_files_properties(qml/Theme.qml qml/Store.qml qml/Sys.qml qml/Media.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
@@ -23,7 +24,27 @@ qt_add_qml_module(orbit
     RESOURCE_PREFIX /
     QML_FILES ${ORBIT_QML}
     SOURCES src/native.h src/native.cpp src/files.h src/files.cpp src/shell.h src/shell.cpp
+            src/docs.h src/docs.cpp src/ooxml.h src/ooxml.cpp src/sheetmodel.h src/sheetmodel.cpp
 )
+
+# Documents app (docs/OFFICE.md): QXlsx for .xlsx (vendored, needs Qt GUI private headers for its
+# zip reader/writer, which the .docx/.pptx readers use too) and Poppler for PDF (optional).
+find_package(Qt6 REQUIRED COMPONENTS Xml)
+if(NOT TARGET Qt6::GuiPrivate)   # Qt ≥ 6.9 ships the private targets as their own packages
+    find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
+endif()
+include(third_party/QXlsx/qxlsx.cmake)
+target_link_libraries(orbit PRIVATE QXlsx Qt6::GuiPrivate Qt6::Xml)
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+    pkg_check_modules(POPPLER_QT6 IMPORTED_TARGET poppler-qt6)
+endif()
+if(POPPLER_QT6_FOUND)
+    target_link_libraries(orbit PRIVATE PkgConfig::POPPLER_QT6)
+    target_compile_definitions(orbit PRIVATE ORBIT_HAS_POPPLER=1)
+else()
+    message(WARNING "poppler-qt6 not found: the Documents app opens PDFs only once it is installed")
+endif()
 
 # Brand fonts (DM Sans: the kit's stand-in for Satoshi; DM Mono for production labels)
 qt_add_resources(orbit "brand"
