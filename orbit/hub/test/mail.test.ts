@@ -438,7 +438,8 @@ describe('sending mail', () => {
   it('compose creates a send_email approval; only approving sends it, threaded, and the Sent copy is not duplicated', async () => {
     const h = await mailHub();
     await seedMailbox(h.server);
-    await setupAccount(h);
+    // A cPanel-style host: the hub files the Sent copy itself (Gmail / Microsoft 365 / Zoho do it on their own).
+    await setupAccount(h, { provider: 'other', imap: { host: 'mail.phe.example', port: 993, secure: true }, smtp: { host: 'mail.phe.example', port: 465, secure: true } });
     await h.integ.mail.syncNow();
     const reply = emails(h).find((m) => m.externalId === 'm3@rosepetal.example')!;
 
@@ -502,6 +503,8 @@ describe('sending mail', () => {
     expect(fwd.json().summary).toContain('With 1 attachment from the original');
     const ok = await h.hub.app.inject({ method: 'POST', url: `/api/approvals/${fwd.json().id}/decide`, headers: h.owner, payload: { decision: 'approve' } });
     expect(ok.json().state).toBe('executed');
+    await h.integ.mail.idle();
+    expect(h.server.folder('Sent').msgs).toHaveLength(1); // Gmail files its own copy: the hub adds none
     const parsed = await simpleParser(h.server.smtpSent[0].raw);
     expect(parsed.attachments.map((a) => [a.filename, a.content.toString()])).toEqual([['quote.pdf', '%PDF-1.4 fake quote']]);
 

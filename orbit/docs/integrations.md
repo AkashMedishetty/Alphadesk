@@ -261,7 +261,8 @@ ones), `ORBIT_MAIL_FROM` (`Name <address>`). An account set on the tablet wins o
   links) — scripts, styles, images and tracking pixels never load. Attachments download on demand.
 - **Sending always goes through an approval.** Compose / reply / forward creates a `send_email`
   approval with the exact text; after approval the hub sends via SMTP with proper threading headers
-  and files a copy in Sent if the provider did not do it itself.
+  and, for hosts other than Google, Microsoft and Zoho (which file SMTP sends themselves), files a
+  copy in Sent unless one is already there.
 
 ## Reliability and security notes (all integrations)
 

@@ -886,11 +886,14 @@ export function createMail(ctx: HubContext, onInbound: (id: ID) => void, opts: M
     const delay = opts.sentCheckDelayMs ?? 5000;
     await new Promise((r) => setTimeout(r, delay).unref?.());
     if (!account || !imap) return;
+    // Gmail, Microsoft 365 and Zoho file SMTP sends in Sent themselves (and Gmail's TEXT search does
+    // not reliably match a Message-ID), so only other hosts get a copy from the hub.
+    if (account.provider !== 'other' || /(^|\.)(gmail|googlemail|office365|outlook|zoho)\.com$/i.test(account.smtp.host)) return;
     const api = imap;
     if (!folders.length) await loadFolders(api);
     const sent = folderFor('sent');
     if (!sent) return;
-    // Gmail, Microsoft 365 and Zoho file SMTP sends themselves; most other hosts do not.
+    // Most other hosts do not file it; some do — look before adding a second copy.
     const found = await api.search(sent.path, { text: messageId, since: new Date(ctx.now().getTime() - 86_400_000) });
     if (found.length) return;
     await api.append(sent.path, raw, ['\\Seen']);
