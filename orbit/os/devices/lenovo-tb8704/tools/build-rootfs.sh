@@ -92,7 +92,7 @@ mkdir -p /work/npm-cache
 	&& npm prune --omit=dev --no-audit --no-fund --loglevel=error)
 [ -f /build/orbit/client/dist/index.html ] && [ -f /build/orbit/hub/dist/bundle/hub.mjs ] || { echo "[inside] ERROR: Orbit build failed"; exit 1; }
 # the native Orbit OS shell (Qt Quick)
-apk add -q -U cmake samurai g++ qt6-qtbase-dev qt6-qtdeclarative-dev qt6-qtwebsockets-dev qt6-qtshadertools-dev >/dev/null
+apk add -q -U cmake samurai g++ qt6-qtbase-dev qt6-qtdeclarative-dev qt6-qtwebsockets-dev qt6-qtshadertools-dev poppler-qt6-dev qt6-qtbase-private-dev >/dev/null
 cmake -S /build/orbit/native -B /build/native-build -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null
 ninja -C /build/native-build >/dev/null
 [ -x /build/native-build/orbit ] || { echo "[inside] ERROR: native shell build failed"; exit 1; }
@@ -110,7 +110,7 @@ apk add -q -U --root $ROOT --initdb --cache-dir /work/apk-cache \
 	networkmanager networkmanager-wifi networkmanager-cli networkmanager-openrc wpa_supplicant \
 	mesa-dri-gallium mesa-egl mesa-gbm \
 	sway chromium font-inter font-noto font-noto-emoji font-dejavu \
-	qt6-qtbase qt6-qtdeclarative qt6-qtwebsockets qt6-qtsvg qt6-qtwayland \
+	qt6-qtbase qt6-qtdeclarative qt6-qtwebsockets qt6-qtsvg qt6-qtwayland qt6-qtmultimedia poppler-qt6 ffmpeg mpv yt-dlp bluez \
 	nodejs \
 	zram-init zram-init-openrc \
 	openssh openssh-server-pam sudo bash nano htop tzdata ca-certificates \
