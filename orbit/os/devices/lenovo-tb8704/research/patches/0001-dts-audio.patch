@@ -1,0 +1,144 @@
+--- a/orbit/os/devices/lenovo-tb8704/msm8953-lenovo-tb8704.dts
++++ b/orbit/os/devices/lenovo-tb8704/msm8953-lenovo-tb8704.dts
+@@ -115,6 +115,34 @@
+ 		pinctrl-0 = <&ts_vdd_default>;
+ 	};
+ 
++	/*
++	 * Speakers: 2x Awinic AW87318 class-K amplifiers fed from the PM8953 headphone
++	 * outputs (HPH_L/HPH_R). Each is enabled by one GPIO and put into its mode by a
++	 * pulse train on that GPIO. Downstream (lenovo-devs/android_kernel_lenovo_msm8953,
++	 * tb8704-msm8953-audio-mtp.dtsi: qcom,spk_ext_pa_l = GPIO 134, qcom,spk_ext_pa_r =
++	 * GPIO 6; sound/soc/msm/msm8952.c: "Use mode 5" for CONFIG_MACH_LENOVO_TB8704).
++	 * Mainline drives the same protocol with the aw8738 driver (as msm8953-xiaomi-mido).
++	 */
++	speaker_amp_l: audio-amplifier-left {
++		compatible = "awinic,aw8738";
++		mode-gpios = <&tlmm 134 GPIO_ACTIVE_HIGH>;
++		awinic,mode = <5>;
++		sound-name-prefix = "Speaker Amp L";
++
++		pinctrl-0 = <&spk_pa_l_default>;
++		pinctrl-names = "default";
++	};
++
++	speaker_amp_r: audio-amplifier-right {
++		compatible = "awinic,aw8738";
++		mode-gpios = <&tlmm 6 GPIO_ACTIVE_HIGH>;
++		awinic,mode = <5>;
++		sound-name-prefix = "Speaker Amp R";
++
++		pinctrl-0 = <&spk_pa_r_default>;
++		pinctrl-names = "default";
++	};
++
+ 	vph_pwr: vph-pwr-regulator {
+ 		compatible = "regulator-fixed";
+ 		regulator-name = "vph_pwr";
+@@ -135,6 +163,13 @@
+ 	status = "okay";
+ };
+ 
++/* ADSP: runs the q6 audio services (and the sensor hub). Firmware from modem.img /image/adsp.* */
++&lpass {
++	firmware-name = "qcom/msm8953/lenovo/tb8704/adsp.mdt";
++
++	status = "okay";
++};
++
+ &mdss {
+ 	status = "okay";
+ };
+@@ -399,6 +434,43 @@
+ };
+ 
+ /*
++ * PM8953 internal codec via the q6 DSP (PRI_MI2S_RX -> PDM -> analog codec, TERT_MI2S_TX
++ * for the microphones). Stock mixer_paths_mtp.xml "speaker" = HPHL/HPHR + "Ext Spk Switch",
++ * "headphones" = the same HPHL/HPHR without the amplifiers, so both are separate DAPM
++ * endpoints here: "Speaker" (pin switch) and "Headphone Jack" (jack detection).
++ */
++&sound_card {
++	model = "lenovo-tb8704";
++
++	aux-devs = <&speaker_amp_l>, <&speaker_amp_r>;
++
++	widgets = "Speaker", "Speaker";
++	/* this replaces the card's default controls, so list the jack pins too */
++	pin-switches = "Speaker", "Headphone Jack", "Mic Jack";
++
++	audio-routing =
++		"AMIC1", "MIC BIAS External1",
++		"AMIC2", "MIC BIAS External2",
++		"AMIC3", "MIC BIAS External1",
++		"MM_DL1", "MultiMedia1 Playback",
++		"MM_DL3", "MultiMedia3 Playback",
++		"MM_DL4", "MultiMedia4 Playback",
++		"MultiMedia2 Capture", "MM_UL2",
++		"Speaker Amp L IN", "HPH_L",
++		"Speaker Amp R IN", "HPH_R",
++		"Speaker", "Speaker Amp L OUT",
++		"Speaker", "Speaker Amp R OUT",
++		"Headphone Jack", "HPH_L",
++		"Headphone Jack", "HPH_R";
++
++	pinctrl-0 = <&cdc_pdm_lines_default &cdc_pdm_lines_2_default &cdc_pdm_comp_lines_default>;
++	pinctrl-1 = <&cdc_pdm_lines_sleep &cdc_pdm_lines_2_sleep &cdc_pdm_comp_lines_sleep>;
++	pinctrl-names = "default", "sleep";
++
++	status = "okay";
++};
++
++/*
+  * IMEM restart reason (downstream qcom,msm-imem@8600000/restart_reason@65c). The stock
+  * Lenovo aboot reads this, not the PMIC PON register: without it `reboot bootloader`
+  * restarted straight into Android (tablet, 2026-12-17). Magic values as written by the
+@@ -473,6 +545,23 @@
+ 		drive-strength = <2>;
+ 		bias-disable;
+ 	};
++
++	/* AW87318 enable/mode lines: low = amplifier off */
++	spk_pa_l_default: spk-pa-l-default-state {
++		pins = "gpio134";
++		function = "gpio";
++		drive-strength = <8>;
++		bias-disable;
++		output-low;
++	};
++
++	spk_pa_r_default: spk-pa-r-default-state {
++		pins = "gpio6";
++		function = "gpio";
++		drive-strength = <8>;
++		bias-disable;
++		output-low;
++	};
+ };
+ 
+ /*
+@@ -504,3 +593,24 @@
+ 	vddpa-supply = <&pm8953_l9>;
+ 	vdddig-supply = <&pm8953_l5>;
+ };
++
++/*
++ * PM8953 analog codec. Downstream: qcom,msm-micbias1/2-ext-cap, qcom,msm-mbhc-hphl-swh = 1,
++ * qcom,msm-mbhc-gnd-swh = 1 (= normally open), button thresholds 75/200/450/500/500 mV
++ * (msm8952.c, CONFIG_MACH_LENOVO_TB8704). US/Euro headset switch (GPIO 9) has no mainline
++ * support and is left alone.
++ */
++&wcd_codec {
++	vdd-cdc-io-supply = <&pm8953_l5>;
++	vdd-cdc-tx-rx-cx-supply = <&pm8953_s4>;
++	vdd-micbias-supply = <&pm8953_l13>;
++
++	qcom,micbias1-ext-cap;
++	qcom,micbias2-ext-cap;
++	qcom,hphl-jack-type-normally-open;
++	qcom,gnd-jack-type-normally-open;
++	qcom,mbhc-vthreshold-low = <75 200 450 500 500>;
++	qcom,mbhc-vthreshold-high = <75 200 450 500 500>;
++
++	status = "okay";
++};
