@@ -9,7 +9,7 @@ import { createHub, type Hub } from '../src/core/app.ts';
 import { mailFromEnv } from '../src/core/config.ts';
 import { createIntegrationsWith, type IntegrationsHandle } from '../src/integrations/index.ts';
 import { ACCOUNT_FILE, friendlyMailError } from '../src/integrations/mail.ts';
-import { normMessageId, normSubject, parseIdList, parseRecipients, replySubject, sanitizeHtml } from '../src/integrations/mail-content.ts';
+import { normMessageId, normSubject, parseIdList, parseRecipients, replySubject, richToPlain, sanitizeHtml } from '../src/integrations/mail-content.ts';
 import { createLogger } from '../src/util/log.ts';
 import { FakeMailServer, buildRaw } from './mail-fakes.ts';
 import { addUserDevice, bootstrapOwner, tempDir, testConfig } from './helpers.ts';
@@ -187,6 +187,7 @@ describe('mail helpers', () => {
     // Unclosed tags are closed; stray closers are ignored.
     expect(sanitizeHtml('<b><i>x')).toBe('<b><i>x</i></b>');
     expect(sanitizeHtml('</b>y')).toBe('y');
+    expect(richToPlain(sanitizeHtml('<p>Hi &amp; bye</p><p>Two</p><ul><li>a</li><li>b</li></ul>'))).toBe('Hi & bye\n\nTwo\n\n• a\n• b');
   });
 
   it('normalises ids, subjects and recipients', () => {
@@ -311,7 +312,7 @@ describe('mail sync', () => {
     expect(reply.threadKey).toBe(first.threadKey);
     expect(news.threadKey).toBe('mail:n1@venues.example');
     expect(reply).toMatchObject({ externalId: 'm3@rosepetal.example', from: 'Rose Florist <rose@rosepetal.example>', cc: 'Neha <neha@phe.example>', attachments: 1 });
-    expect(reply.body).toContain('Great, thanks!');
+    expect(reply.body).toBe('Great, thanks!\n\nxquote'); // HTML-only mail with an attachment: text derived from the safe rich text
     expect(reply.body).not.toMatch(/alert|script/);
     // Only new unread inbound mail is triaged (not the read one, not our own).
     expect(h.triaged.sort()).toEqual([reply.id, news.id].sort());

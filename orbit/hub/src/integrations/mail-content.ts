@@ -128,6 +128,21 @@ export function sanitizeHtml(html: string, maxLength = 200_000): string {
   return result.replace(/<[^>]+>/g, '').trim() ? result : '';
 }
 
+/** Plain text from sanitizeHtml() output: paragraphs and list items become line breaks, entities decoded. */
+export function richToPlain(rich: string): string {
+  return decodeEntities(
+    rich
+      .replace(/<br>/g, '\n')
+      .replace(/<\/(p|pre|ul|ol)>/g, '\n\n')
+      .replace(/<li>/g, '\n• ')
+      .replace(/<[^>]+>/g, ''),
+  )
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n[ \t]+/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 // ───────────────────────────── threading ─────────────────────────────
 
 /** "<abc@host>" → "abc@host" (the canonical form stored as InboxMessage.externalId). */

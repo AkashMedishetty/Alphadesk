@@ -36,6 +36,7 @@ import {
   normSubject,
   parseIdList,
   parseRecipients,
+  richToPlain,
   safeFilename,
   sanitizeHtml,
   subjectThreadKey,
@@ -204,7 +205,8 @@ function shownAttachments(atts: Attachment[]): Array<{ index: number; a: Attachm
 
 function plainBody(p: ParsedMail): string {
   let body = (p.text ?? '').replace(/\r\n/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
-  if (!body && typeof p.html === 'string') body = sanitizeHtml(p.html).replace(/<br>/g, '\n').replace(/<[^>]+>/g, '').trim();
+  // mailparser leaves `text` empty for HTML-only mail with attachments: derive it from the safe rich text.
+  if (!body && typeof p.html === 'string') body = richToPlain(sanitizeHtml(p.html));
   if (body.length > MAX_BODY) body = `${body.slice(0, MAX_BODY)}\n…`;
   return body;
 }
@@ -770,7 +772,7 @@ export function createMail(ctx: HubContext, onInbound: (id: ID) => void, opts: M
       subject: p.subject ?? '',
       date: (p.date ?? (msg ? new Date(msg.receivedAt) : ctx.now())).toISOString(),
       messageId: normMessageId(p.messageId) ?? null,
-      text: (p.text ?? '').replace(/\r\n/g, '\n').trim() || (html ? html.replace(/<br>/g, '\n').replace(/<[^>]+>/g, '') : ''),
+      text: (p.text ?? '').replace(/\r\n/g, '\n').trim() || (html ? richToPlain(html) : ''),
       html: html || null,
       attachments: atts.map(({ index, a }) => ({
         index,
