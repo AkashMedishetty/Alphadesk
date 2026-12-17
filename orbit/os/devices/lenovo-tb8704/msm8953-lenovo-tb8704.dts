@@ -398,6 +398,28 @@
 	status = "okay";
 };
 
+/*
+ * IMEM restart reason (downstream qcom,msm-imem@8600000/restart_reason@65c). The stock
+ * Lenovo aboot reads this, not the PMIC PON register: without it `reboot bootloader`
+ * restarted straight into Android (tablet, 2026-12-17). Magic values as written by the
+ * downstream msm restart driver.
+ */
+&soc {
+	imem@8600000 {
+		compatible = "syscon", "simple-mfd";
+		reg = <0x08600000 0x1000>;
+
+		reboot-mode {
+			compatible = "syscon-reboot-mode";
+			offset = <0x65c>;
+
+			mode-normal = <0x77665501>;
+			mode-bootloader = <0x77665500>;
+			mode-recovery = <0x77665502>;
+		};
+	};
+};
+
 &tlmm {
 	/* same secure ranges as other msm8953 devices; touching them resets the SoC */
 	gpio-reserved-ranges = <0 4>, <135 4>;
