@@ -17,7 +17,8 @@ die() { printf '\033[31m[flash] %s\033[0m\n' "$*" >&2; exit 1; }
 tablet() {   # run one command line in the tablet's debug shell, print its output
 	# markers are split in the command (the shell echoes the typed line) so only output matches
 	# separate lines, not "a; b; c": a command ending in "&" would make "& ;" (a syntax error)
-	( sleep 1; printf '%s\n%s\n%s\n' "echo __BE''GIN__" "$1" "echo __E''ND__"; sleep "${2:-3}" ) | nc "$TABLET_IP" 23 2>/dev/null |
+	# no echo and no prompt, so only the command's own output lands between the markers
+	( sleep 1; printf '%s\n%s\n%s\n%s\n' "stty -echo; PS1=''" "echo __BE''GIN__" "$1" "echo __E''ND__"; sleep "${2:-3}" ) | nc "$TABLET_IP" 23 2>/dev/null |
 		tr -d '\377\373\375\001\003\037\r' | sed -n '/^__BEGIN__$/,/^__END__$/p' | sed '1d;$d' || true
 }
 
@@ -42,7 +43,7 @@ read -r answer
 
 log "writing (about 2-4 minutes)…"
 # setsid: the receiver must outlive the telnet session that starts it
-tablet "rm -f /tmp/flash.done /tmp/flash.err; setsid sh -c 'nc -l -p $PORT | gunzip | dd of=/dev/mmcblk1 bs=4M 2>/tmp/flash.err; sync; echo ok > /tmp/flash.done' </dev/null >/dev/null 2>&1 &" 2
+tablet "for p in \$(ps | grep '[n]c -l -p $PORT' | awk '{print \$1}'); do kill \$p; done; rm -f /tmp/flash.done /tmp/flash.err; setsid sh -c 'nc -l -p $PORT | gunzip | dd of=/dev/mmcblk1 bs=4M 2>/tmp/flash.err; sync; echo ok > /tmp/flash.done' </dev/null >/dev/null 2>&1 &" 2
 listening="$(tablet "ps | grep -c '[n]c -l -p $PORT'" 1 | tail -1)"
 [ "${listening:-0}" -ge 1 ] || die "the tablet's receiver did not start; nothing was written"
 # macOS nc exits non-zero when -w closes the idle connection: the tablet's done marker decides
