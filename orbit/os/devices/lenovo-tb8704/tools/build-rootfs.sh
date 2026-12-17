@@ -62,7 +62,8 @@ echo "[inside] installing Alpine edge + Phosh into $ROOT"
 mkdir -p $ROOT/etc/apk
 cp -r /etc/apk/keys $ROOT/etc/apk/
 printf '%s\n' https://dl-cdn.alpinelinux.org/alpine/edge/main https://dl-cdn.alpinelinux.org/alpine/edge/community > $ROOT/etc/apk/repositories
-apk add -q --root $ROOT --initdb --no-cache \
+mkdir -p /work/apk-cache
+apk add -q --root $ROOT --initdb --cache-dir /work/apk-cache \
 	alpine-base openrc busybox-extras eudev udev-init-scripts udev-init-scripts-openrc \
 	kmod e2fsprogs e2fsprogs-extra sfdisk util-linux \
 	dbus dbus-openrc elogind elogind-openrc polkit-elogind \
@@ -95,10 +96,16 @@ for f in /tmp/nonhlos/wcnss.* /tmp/nonhlos/a506_zap.* /tmp/nonhlos/venus.* /tmp/
 	[ -f "$f" ] && cp "$f" $DEV/
 done
 # wcn36xx / qcom_wcnss look for these default names
-cp $DEV/wcnss.* $FW/ 2>/dev/null || true
-# Wi-Fi calibration (NV) from the system image
-for p in /system/vendor/firmware/wlan/prima/WCNSS_qcom_wlan_nv.bin /vendor/firmware/wlan/prima/WCNSS_qcom_wlan_nv.bin /system/etc/wifi/WCNSS_qcom_wlan_nv.bin; do
-	debugfs -R "dump $p $FW/wlan/prima/WCNSS_qcom_wlan_nv.bin" /backup/system.img 2>/dev/null && [ -s $FW/wlan/prima/WCNSS_qcom_wlan_nv.bin ] && break
+cp $DEV/wcnss.* $FW/
+# Wi-Fi calibration (NV): the tablet's own copy on /persist (the one under
+# /system/vendor/firmware/wlan/prima is only a link to it)
+debugfs -R "dump /WCNSS_qcom_wlan_nv.bin $FW/wlan/prima/WCNSS_qcom_wlan_nv.bin" /backup/persist.img 2>/dev/null
+# GPU zap shader lives in the system image, not in modem.img
+for f in a506_zap.mdt a506_zap.b00 a506_zap.b01 a506_zap.b02; do
+	debugfs -R "dump /system/vendor/firmware/$f $DEV/$f" /backup/system.img 2>/dev/null
+done
+for f in $FW/wlan/prima/WCNSS_qcom_wlan_nv.bin $DEV/a506_zap.mdt $DEV/a506_zap.b02 $DEV/wcnss.mdt $DEV/venus.mdt; do
+	[ -s "$f" ] || { echo "[inside] ERROR: firmware missing or empty: $f"; exit 1; }
 done
 ls -la $DEV $FW/wlan/prima
 # keep only the Qualcomm firmware this SoC can use (linux-firmware-qcom is large)
@@ -111,9 +118,9 @@ echo 'LABEL=orbitroot  /  ext4  rw,noatime  0 1' > $ROOT/etc/fstab
 ln -sf /usr/share/zoneinfo/Asia/Kolkata $ROOT/etc/localtime
 
 # user orbit: logs straight into Phosh; the password is also the Phosh unlock PIN
-chroot $ROOT adduser -D -s /bin/bash -G users orbit
+chroot $ROOT adduser -D -s /bin/bash orbit
 echo "orbit:$ORBIT_PASSWORD" | chroot $ROOT chpasswd
-for g in wheel video input audio plugdev netdev feedbackd; do chroot $ROOT addgroup orbit $g 2>/dev/null || true; done
+for g in users wheel video input audio plugdev netdev feedbackd; do chroot $ROOT addgroup orbit $g 2>/dev/null || true; done
 echo '%wheel ALL=(ALL:ALL) ALL' > $ROOT/etc/sudoers.d/wheel
 mkdir -p $ROOT/home/orbit/.ssh $ROOT/root/.ssh
 cp /work/authorized_keys $ROOT/home/orbit/.ssh/authorized_keys
