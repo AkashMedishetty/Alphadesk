@@ -16,7 +16,7 @@ log() { printf '\033[1m[flash]\033[0m %s\n' "$*"; }
 die() { printf '\033[31m[flash] %s\033[0m\n' "$*" >&2; exit 1; }
 tablet() {   # run one command line in the tablet's debug shell, print its output
 	# markers are split in the command (the shell echoes the typed line) so only output matches
-	( sleep 1; echo "echo __BE""GIN__; $1; echo __E""ND__"; sleep "${2:-3}" ) | nc "$TABLET_IP" 23 2>/dev/null |
+	( sleep 1; echo "echo __BE''GIN__; $1; echo __E''ND__"; sleep "${2:-3}" ) | nc "$TABLET_IP" 23 2>/dev/null |
 		tr -d '\377\373\375\001\003\037\r' | sed -n '/^__BEGIN__$/,/^__END__$/p' | sed '1d;$d' || true
 }
 
@@ -42,7 +42,7 @@ read -r answer
 log "writing (about 2-4 minutes)…"
 tablet "rm -f /tmp/flash.done; (nc -l -p $PORT | gunzip | dd of=/dev/mmcblk1 bs=4M 2>/tmp/flash.err; sync; echo ok > /tmp/flash.done) > /dev/null 2>&1 &" 2
 sleep 2
-nc "$TABLET_IP" "$PORT" < "$IMG" || nc -N "$TABLET_IP" "$PORT" < "$IMG"
+nc -w 5 "$TABLET_IP" "$PORT" < "$IMG"
 for i in $(seq 1 120); do
 	[ "$(tablet 'cat /tmp/flash.done 2>/dev/null' 1)" = ok ] && break
 	sleep 2
@@ -51,7 +51,7 @@ log "dd: $(tablet 'tail -2 /tmp/flash.err' 1 | tr '\n' ' ')"
 
 log "verifying: reading the card back on the tablet…"
 want=$(gunzip -c "$IMG" | shasum -a 256 | cut -d' ' -f1)
-have=$(tablet "head -c $RAW /dev/mmcblk1 | sha256sum | cut -d' ' -f1" 90 | tail -1)
+have=$(tablet "head -c $RAW /dev/mmcblk1 | sha256sum | cut -d' ' -f1" 240 | tail -1)
 [ "$want" = "$have" ] || die "verify FAILED: image $want, card ${have:-?}"
 log "verified ($want)"
 log "done: run tb8704-boot.sh (without --stay) to start Orbit OS from the card"
