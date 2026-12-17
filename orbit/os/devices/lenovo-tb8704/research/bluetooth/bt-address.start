@@ -1,0 +1,20 @@
+#!/bin/sh
+# /etc/local.d/bt-address.start — give hci0 a public address at boot (draft, see ../BLUETOOTH.md).
+# btqcomsmd marks the WCNSS controller "unconfigured" until it has an address (no
+# local-bd-address in the DT). Preferred: the tablet's real address from Android in
+# /etc/orbit/bt-address ("AA:BB:CC:DD:EE:FF"). Fallback: a stable locally administered
+# address derived from the eMMC CID (same on every boot, unique per tablet).
+# Needs bluez-btmgmt. Run before bluetoothd powers the controller (local.d runs late, so
+# restart bluetooth afterwards).
+ADDR=$(cat /etc/orbit/bt-address 2>/dev/null)
+if [ -z "$ADDR" ]; then
+	CID=$(cat /sys/class/mmc_host/mmc0/mmc0:*/cid 2>/dev/null | head -1)
+	[ -n "$CID" ] || exit 0
+	H=$(printf '%s' "bt-$CID" | sha256sum | cut -c1-10)
+	# 0x02 first byte = locally administered, unicast
+	ADDR=$(printf '02:%s:%s:%s:%s:%s' $(echo "$H" | sed 's/../& /g'))
+fi
+for i in 1 2 3 4 5 6 7 8 9 10; do [ -e /sys/class/bluetooth/hci0 ] && break; sleep 1; done
+btmgmt --index 0 public-addr "$ADDR" >/dev/null 2>&1 && echo "bt-address: hci0 = $ADDR"
+rc-service bluetooth --ifstarted restart >/dev/null 2>&1
+exit 0
