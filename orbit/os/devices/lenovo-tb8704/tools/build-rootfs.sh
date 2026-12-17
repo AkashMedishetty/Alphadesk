@@ -157,7 +157,7 @@ cp /work/src/REV $ROOT/opt/orbit/REV
 # Orbit OS pieces: device service, WhatsApp panel extension, session
 D=/work/src/orbit/os/device
 mkdir -p $ROOT/opt/orbit/device $ROOT/etc/orbit
-cp $D/orbit-device.mjs $ROOT/opt/orbit/device/
+cp $D/orbit-device.mjs $D/orbit-drop.mjs $ROOT/opt/orbit/device/
 cp -r $D/whatsapp-panel $ROOT/opt/orbit/whatsapp-panel
 cp $D/sway.conf $ROOT/etc/orbit/sway.conf
 install -m 0755 $D/orbit-app $ROOT/usr/local/bin/orbit-app
@@ -276,6 +276,25 @@ start_pre() { mkdir -p /var/log/orbit; }
 EOF
 chmod 755 $ROOT/etc/init.d/orbit-device
 
+# ---- orbit-drop: LocalSend v2 peer (user orbit; LAN :53317 TCP+UDP, control on 127.0.0.1:8791) ----
+cat > $ROOT/etc/init.d/orbit-drop <<'EOF'
+#!/sbin/openrc-run
+description="Orbit Drop (LocalSend: files and messages with nearby phones and computers)"
+supervisor=supervise-daemon
+command=/usr/bin/node
+command_args="/opt/orbit/device/orbit-drop.mjs"
+command_user="orbit:orbit"
+directory="/home/orbit"
+respawn_delay=2
+respawn_max=0
+output_log=/var/log/orbit/drop.log
+error_log=/var/log/orbit/drop.log
+export HOME=/home/orbit
+depend() { need localmount loopback; after networkmanager orbit-device; }
+start_pre() { mkdir -p /var/log/orbit; chown orbit:orbit /var/log/orbit; }
+EOF
+chmod 755 $ROOT/etc/init.d/orbit-drop
+
 # compressed swap in RAM (3 GB tablet)
 cat > $ROOT/etc/conf.d/zram-init <<'EOF'
 load_on_start=yes
@@ -340,7 +359,7 @@ chmod 755 $ROOT/etc/init.d/orbit-growfs
 for s in devfs dmesg udev udev-trigger udev-settle; do chroot $ROOT rc-update add $s sysinit >/dev/null; done
 # no hwclock: the PMIC RTC is read-only and counts from 1970; orbit-time restores the clock
 for s in loopback modules sysctl hostname bootmisc syslog zram-init orbit-time orbit-growfs; do chroot $ROOT rc-update add $s boot >/dev/null 2>&1 || true; done
-for s in dbus seatd networkmanager ntpd crond sshd orbit-usbnet orbit-hub orbit-device orbit-kiosk; do chroot $ROOT rc-update add $s default >/dev/null; done
+for s in dbus seatd networkmanager ntpd crond sshd orbit-usbnet orbit-hub orbit-device orbit-drop orbit-kiosk; do chroot $ROOT rc-update add $s default >/dev/null; done
 # start default-runlevel services in parallel (boot speed)
 sed -i 's/^#\?rc_parallel=.*/rc_parallel="YES"/' $ROOT/etc/rc.conf
 for s in killprocs mount-ro savecache; do chroot $ROOT rc-update add $s shutdown >/dev/null 2>&1 || true; done
