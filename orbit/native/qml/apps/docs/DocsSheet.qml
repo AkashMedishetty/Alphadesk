@@ -33,6 +33,8 @@ Item {
             if (c.indexOf("cell:") === 0) { var p = c.slice(5).split(","); select(parseInt(p[0]), parseInt(p[1])); }
             else if (c.indexOf("set:") === 0) { field.text = c.slice(4); commit(); }
             else if (c.indexOf("sheet:") === 0) sm.sheet = parseInt(c.slice(6));
+            else if (c === "save") save();
+            else if (c === "focus") field.forceActiveFocus();
         });
     }
     onFileChanged: if (file) sm.load(file.path)
@@ -52,8 +54,16 @@ Item {
         else Store.toast("success", "Saved " + (sh.file ? sh.file.name : ""));
         return !err;
     }
-    readonly property real topH: { rev; var h = 0; for (var r = 0; r <= sm.frozenRows; r++) h += sm.rowHeight(r); return h; }
-    readonly property real leftW: { rev; var w = 0; for (var c = 0; c <= sm.frozenCols; c++) w += sm.columnWidth(c); return w; }
+    // the file's frozen panes, unless they would take most of a narrow screen (split view)
+    function stripH(n) { rev; var h = 0; for (var r = 0; r <= n; r++) h += sm.rowHeight(r); return h; }
+    function stripW(n) { rev; var w = 0; for (var c = 0; c <= n; c++) w += sm.columnWidth(c); return w; }
+    readonly property int fr: stripH(sm.frozenRows) > gridArea.height * 0.45 ? 0 : sm.frozenRows
+    readonly property int fc: stripW(sm.frozenCols) > gridArea.width * 0.5 ? 0 : sm.frozenCols
+    onFrChanged: relayout()
+    onFcChanged: relayout()
+    function relayout() { Qt.callLater(function () { body.forceLayout(); topStrip.forceLayout(); leftStrip.forceLayout(); corner.forceLayout(); }); }
+    readonly property real topH: stripH(fr)
+    readonly property real leftW: stripW(fc)
 
     Rectangle { anchors.fill: parent; color: Theme.bg }
 
@@ -192,7 +202,7 @@ Item {
             clip: true
             syncView: body
             syncDirection: Qt.Horizontal
-            rowHeightProvider: function (r) { sh.rev; return r <= sm.frozenRows ? sm.rowHeight(r) : 0; }
+            rowHeightProvider: function (r) { sh.rev; return r <= sh.fr ? sm.rowHeight(r) : 0; }
         }
         TableView {
             id: leftStrip
@@ -204,7 +214,7 @@ Item {
             clip: true
             syncView: body
             syncDirection: Qt.Vertical
-            columnWidthProvider: function (c) { sh.rev; return c <= sm.frozenCols ? sm.columnWidth(c) : 0; }
+            columnWidthProvider: function (c) { sh.rev; return c <= sh.fc ? sm.columnWidth(c) : 0; }
         }
         TableView {
             id: corner
@@ -214,12 +224,12 @@ Item {
             delegate: cellDel
             interactive: false
             clip: true
-            columnWidthProvider: function (c) { sh.rev; return c <= sm.frozenCols ? sm.columnWidth(c) : 0; }
-            rowHeightProvider: function (r) { sh.rev; return r <= sm.frozenRows ? sm.rowHeight(r) : 0; }
+            columnWidthProvider: function (c) { sh.rev; return c <= sh.fc ? sm.columnWidth(c) : 0; }
+            rowHeightProvider: function (r) { sh.rev; return r <= sh.fr ? sm.rowHeight(r) : 0; }
         }
         // the freeze lines
-        Rectangle { visible: sm.frozenRows > 0; y: sh.topH - 1; width: parent.width; height: 2; color: Theme.strong; opacity: 0.5 }
-        Rectangle { visible: sm.frozenCols > 0; x: sh.leftW - 1; width: 2; height: parent.height; color: Theme.strong; opacity: 0.5 }
+        Rectangle { visible: sh.fr > 0; y: sh.topH - 1; width: parent.width; height: 2; color: Theme.strong; opacity: 0.5 }
+        Rectangle { visible: sh.fc > 0; x: sh.leftW - 1; width: 2; height: parent.height; color: Theme.strong; opacity: 0.5 }
     }
 
     // ─── sheet tabs

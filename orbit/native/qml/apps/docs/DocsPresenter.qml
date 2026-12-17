@@ -19,6 +19,7 @@ Rectangle {
     property int pos: 0
     readonly property int cur: order[pos]
     readonly property bool split: width >= 760 && width > height * 1.15
+    readonly property bool stacked: !split && height > width * 1.1     // portrait: next + notes below
     readonly property color dim: Qt.rgba(Theme.warm.r, Theme.warm.g, Theme.warm.b, 0.55)
     property double startedAt: Date.now()
     property double now: Date.now()
@@ -80,7 +81,7 @@ Rectangle {
         x: 20
         y: top.height
         width: pr.split ? pr.width * 0.66 - 30 : pr.width - 40
-        height: pr.height - top.height - (pr.split ? 20 : 28)
+        height: pr.stacked ? Math.min(pr.height * 0.5, width / pr.ratio + 40) : pr.height - top.height - (pr.split ? 20 : 28)
         DocsSlide {
             id: stage
             anchors.centerIn: parent
@@ -167,6 +168,48 @@ Rectangle {
                 color: (pr.slides[pr.cur] || {}).notes ? Theme.warm : pr.dim
                 font.pixelSize: Theme.tMd
                 lineHeight: 1.25
+            }
+        }
+    }
+
+    // ─── next slide + notes below the slide (portrait)
+    Row {
+        visible: pr.stacked
+        x: 20
+        y: stageBox.y + stageBox.height + Theme.s5
+        width: pr.width - 40
+        height: pr.height - y - 40
+        spacing: Theme.s5
+        Column {
+            width: parent.width * 0.38
+            spacing: Theme.s2
+            MonoLabel { text: pr.pos < pr.order.length - 1 ? "Next" : "Last slide"; color: pr.dim }
+            DocsSlide {
+                visible: pr.pos < pr.order.length - 1
+                width: parent.width
+                slide: pr.pos < pr.order.length - 1 ? pr.slides[pr.order[pr.pos + 1]] : null
+                ratio: pr.ratio
+                thumb: true
+            }
+        }
+        Column {
+            width: parent.width * 0.62 - Theme.s5
+            height: parent.height
+            spacing: Theme.s2
+            MonoLabel { text: "Notes"; color: pr.dim }
+            Flickable {
+                width: parent.width
+                height: parent.height - 30
+                contentHeight: pnotes.height
+                clip: true
+                Txt {
+                    id: pnotes
+                    width: parent.width
+                    text: (pr.slides[pr.cur] || {}).notes || "No notes for this slide."
+                    color: (pr.slides[pr.cur] || {}).notes ? Theme.warm : pr.dim
+                    font.pixelSize: Theme.tMd
+                    lineHeight: 1.25
+                }
             }
         }
     }

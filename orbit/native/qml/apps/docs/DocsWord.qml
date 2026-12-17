@@ -21,9 +21,20 @@ Item {
     }
     onFileChanged: if (file) info = Docs.openDocx(file.path)
     Component.onDestruction: if (info.handle) Docs.close(info.handle)
+    function test(cmd) {
+        cmd.split(";").forEach(function (c) {
+            if (c.indexOf("scroll:") === 0) fl.contentY = Math.min(parseFloat(c.slice(7)), Math.max(0, fl.contentHeight - fl.height));
+            else if (c === "menu") menu = true;
+        });
+    }
     function setScale(s) { textScale = D.clamp(Math.round(s * 100) / 100, 0.8, 1.6); Native.save("docs.textsize", String(textScale)); }
     /** "@1.25@" size tokens → pixels at the current text size. */
-    function sized(html) { return String(html || "").replace(/@([0-9.]+)@/g, function (m, v) { return Math.round(parseFloat(v) * wv.base) + "px"; }); }
+    function sized(html) {
+        var h = String(html || "").replace(/@([0-9.]+)@/g, function (m, v) { return Math.round(parseFloat(v) * wv.base) + "px"; });
+        // the document's own text colours, lifted so they read on night ink
+        if (Theme.dark) h = h.replace(/color:(#[0-9a-fA-F]{6})/g, function (m, c) { return "color:" + Qt.lighter(c, 1.7); });
+        return h;
+    }
     readonly property var blocks: info.blocks || []
     readonly property int words: (info.text || "").split(/\s+/).filter(function (w) { return w.length; }).length
 

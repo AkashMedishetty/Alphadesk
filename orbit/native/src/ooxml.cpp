@@ -263,6 +263,9 @@ struct Docx {
         if (!sz) sz = styleChain(pStyle, [](const WStyle &s) { return s.sz; });
         const QString va = A(C(rpr, "vertAlign"), "val");
         const bool caps = toggle(C(rpr, "caps")) == 1;
+        // monospaced runs (code, ASCII diagrams) keep a monospaced face
+        static const QRegularExpression monoRe(QStringLiteral("courier|consol|mono|menlo|code"), QRegularExpression::CaseInsensitiveOption);
+        const bool mono = monoRe.match(A(C(rpr, "rFonts"), "ascii")).hasMatch() || monoRe.match(styles.value(pStyle).name).hasMatch();
 
         QString body;
         QString plain;
@@ -298,6 +301,7 @@ struct Docx {
         if (und || strike) css << QStringLiteral("text-decoration:%1").arg(QStringList({ und ? QStringLiteral("underline") : QString(), strike ? QStringLiteral("line-through") : QString() }).join(' ').trimmed());
         if (colourful(color)) css << QStringLiteral("color:#") + color;
         if (!heading && sz > 0 && std::abs(sz - defaultSz) >= 2) css << QStringLiteral("font-size:@%1@").arg(qBound(0.6, double(sz) / defaultSz, 2.6), 0, 'f', 3);
+        if (mono) css << QStringLiteral("font-family:'DM Mono',monospace");
         if (va == QLatin1String("superscript")) css << QStringLiteral("vertical-align:super");
         else if (va == QLatin1String("subscript")) css << QStringLiteral("vertical-align:sub");
         QString h = css.isEmpty() ? body : QStringLiteral("<span style=\"%1\">%2</span>").arg(css.join(';'), body);
