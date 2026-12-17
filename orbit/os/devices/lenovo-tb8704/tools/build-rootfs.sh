@@ -2,9 +2,11 @@
 # build-rootfs.sh — build Orbit OS for the Lenovo Tab 4 8 Plus (TB-8704) on a Mac with Apple
 # silicon (or any arm64 host) and Docker.
 #
-# Orbit OS is the Orbit client as the whole UI: Alpine edge, cage (one full-screen Wayland
-# app) and Chromium in app mode on the Orbit client, served by an Orbit hub that runs on the
-# tablet itself (127.0.0.1:8787). No desktop, no app grid, no lock screen.
+# Orbit OS is the Orbit client as the whole UI: Alpine edge, sway as an invisible kiosk (no
+# bar, no borders) and Chromium app windows: the Orbit client, served by an Orbit hub that runs
+# on the tablet itself (127.0.0.1:8787), and the personal WhatsApp panel (WhatsApp Web).
+# squeekboard is the on-screen keyboard; orbit-device (127.0.0.1:8790) gives the client the
+# tablet's controls. No desktop, no app grid, no lock screen.
 #
 # Output (in $OUT):
 #   orbit-os-tb8704.img.gz        MBR disk image, one ext4 partition (LABEL=orbitroot): microSD
@@ -21,8 +23,9 @@
 #     inside the container (client: vite; hub: bundled with esbuild so it starts fast)
 #
 # Settings (environment): CLONE, BACKUP, OUT, WORK, SRCBRANCH, ORBIT_PASSWORD (user orbit,
-# for ssh/sudo), ORBIT_DEMO (1 = hub with demo data, default until on-screen typing lands),
-# IMAGE_MB (initial filesystem size).
+# for ssh/sudo), ORBIT_DEMO (1 = hub with demo data; default 0), IMAGE_MB (initial size).
+# The hub's setup secret is generated on the tablet at first boot (root only) and handed to
+# the local Orbit client by orbit-device, so first-run setup is just "your name".
 set -euo pipefail
 
 CLONE="${CLONE:-$HOME/Orbit/Alphadesk}"
@@ -33,7 +36,7 @@ BRANCH="claude/tb8704-images"
 ORBIT_PASSWORD="${ORBIT_PASSWORD:-147147}"
 IMAGE_MB="${IMAGE_MB:-3072}"
 SRCBRANCH="${SRCBRANCH:-claude/gracious-faraday-7zhjlf}"
-ORBIT_DEMO="${ORBIT_DEMO:-1}"
+ORBIT_DEMO="${ORBIT_DEMO:-0}"
 SSHDIR="$HOME/Orbit/tb8704-port/ssh"
 
 log() { printf '\033[1m[rootfs]\033[0m %s\n' "$*"; }
@@ -61,7 +64,7 @@ log "modules from ${REV:0:12}"
 git -C "$CLONE" fetch --no-tags -q origin "$SRCBRANCH"
 SRCREV="$(git -C "$CLONE" rev-parse "refs/remotes/origin/$SRCBRANCH")"
 rm -rf "$WORK/src" && mkdir -p "$WORK/src"
-git -C "$CLONE" archive "$SRCREV" orbit/hub orbit/client orbit/shared orbit/package.json | tar -x -C "$WORK/src"
+git -C "$CLONE" archive "$SRCREV" orbit/hub orbit/client orbit/shared orbit/package.json orbit/os/device | tar -x -C "$WORK/src"
 echo "${SRCREV}" > "$WORK/src/REV"
 log "Orbit source from ${SRCREV:0:12}"
 
@@ -99,7 +102,7 @@ apk add -q -U --root $ROOT --initdb --cache-dir /work/apk-cache \
 	dbus dbus-openrc seatd seatd-openrc \
 	networkmanager networkmanager-wifi networkmanager-cli networkmanager-openrc wpa_supplicant \
 	mesa-dri-gallium mesa-egl mesa-gbm \
-	cage wlr-randr chromium font-inter font-noto font-noto-emoji \
+	sway squeekboard chromium font-inter font-noto font-noto-emoji \
 	nodejs \
 	zram-init zram-init-openrc \
 	openssh openssh-server-pam sudo bash nano htop tzdata ca-certificates \
@@ -143,6 +146,14 @@ mkdir -p $ROOT/opt/orbit/hub $ROOT/opt/orbit/client
 cp -r /build/orbit/hub/dist /build/orbit/hub/node_modules /build/orbit/hub/package.json $ROOT/opt/orbit/hub/
 cp -r /build/orbit/client/dist $ROOT/opt/orbit/client/
 cp /work/src/REV $ROOT/opt/orbit/REV
+# Orbit OS pieces: device service, WhatsApp panel extension, session
+D=/work/src/orbit/os/device
+mkdir -p $ROOT/opt/orbit/device $ROOT/etc/orbit
+cp $D/orbit-device.mjs $ROOT/opt/orbit/device/
+cp -r $D/whatsapp-panel $ROOT/opt/orbit/whatsapp-panel
+cp $D/sway.conf $ROOT/etc/orbit/sway.conf
+install -m 0755 $D/orbit-app $ROOT/usr/local/bin/orbit-app
+install -m 0755 $D/orbit-session $ROOT/usr/local/bin/orbit-session
 echo "[inside] Orbit: $(du -sh $ROOT/opt/orbit | cut -f1)"
 
 # ---- system configuration ----
@@ -187,35 +198,24 @@ output_log=/var/log/orbit/hub.log
 error_log=/var/log/orbit/hub.log
 depend() { need localmount; after networkmanager; }
 start_pre() {
-	mkdir -p /var/lib/orbit /var/log/orbit
+	mkdir -p /var/lib/orbit /var/log/orbit /var/lib/orbit-os
 	chown orbit:orbit /var/lib/orbit /var/log/orbit
+	chmod 700 /var/lib/orbit-os
+	# per-tablet setup secret, made once on first boot; only root (and orbit-device) can read it
+	if [ ! -s /var/lib/orbit-os/setup-secret ]; then
+		head -c 12 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n' > /var/lib/orbit-os/setup-secret
+		chmod 600 /var/lib/orbit-os/setup-secret
+	fi
+	ORBIT_SETUP_SECRET="$(cat /var/lib/orbit-os/setup-secret)"
+	export ORBIT_SETUP_SECRET
 }
 EOF
 chmod 755 $ROOT/etc/init.d/orbit-hub
 
-# ---- Orbit kiosk: cage + Chromium app mode, landscape 960x600 CSS px (the Orbit tablet layout) ----
-cat > $ROOT/usr/local/bin/orbit-session <<'EOF'
-#!/bin/sh
-# Runs as user orbit under the orbit-kiosk service. Waits for the local hub, then shows the
-# Orbit client full-screen. cage restarts with the service if Chromium ever exits.
-export XDG_RUNTIME_DIR=/run/orbit-xdg
-export LIBSEAT_BACKEND=seatd
-i=0
-until wget -q -O /dev/null http://127.0.0.1:8787/ || [ $i -ge 150 ]; do i=$((i + 1)); sleep 0.2; done
-exec cage -d -- sh -c '
-	wlr-randr --output DSI-1 --transform 90 2>/dev/null
-	exec chromium --app="http://127.0.0.1:8787/?kiosk=1" --kiosk \
-		--ozone-platform=wayland --user-data-dir=/home/orbit/.config/orbit-chromium \
-		--force-device-scale-factor=2 --touch-events=enabled --overscroll-history-navigation=0 \
-		--ignore-gpu-blocklist --enable-gpu-rasterization \
-		--no-first-run --noerrdialogs --disable-session-crashed-bubble --disable-infobars \
-		--disable-features=Translate,TranslateUI,MediaRouter,OptimizationHints \
-		--disable-component-update --disable-background-networking --password-store=basic'
-EOF
-chmod 755 $ROOT/usr/local/bin/orbit-session
+# ---- Orbit kiosk: sway session (orbit-session, from orbit/os/device) ----
 cat > $ROOT/etc/init.d/orbit-kiosk <<'EOF'
 #!/sbin/openrc-run
-description="Orbit kiosk: the Orbit client full-screen (cage + Chromium)"
+description="Orbit kiosk: sway session with the Orbit client and the WhatsApp panel"
 supervisor=supervise-daemon
 command=/usr/local/bin/orbit-session
 command_user="orbit:orbit"
@@ -231,6 +231,22 @@ start_pre() {
 }
 EOF
 chmod 755 $ROOT/etc/init.d/orbit-kiosk
+
+# ---- orbit-device: the tablet's controls for the Orbit client (root, 127.0.0.1:8790 only) ----
+cat > $ROOT/etc/init.d/orbit-device <<'EOF'
+#!/sbin/openrc-run
+description="Orbit device service (brightness, Wi-Fi, battery, power, app switching)"
+supervisor=supervise-daemon
+command=/usr/bin/node
+command_args="/opt/orbit/device/orbit-device.mjs"
+respawn_delay=2
+respawn_max=0
+output_log=/var/log/orbit/device.log
+error_log=/var/log/orbit/device.log
+depend() { need localmount; after networkmanager; }
+start_pre() { mkdir -p /var/log/orbit; }
+EOF
+chmod 755 $ROOT/etc/init.d/orbit-device
 
 # compressed swap in RAM (3 GB tablet)
 cat > $ROOT/etc/conf.d/zram-init <<'EOF'
@@ -295,7 +311,7 @@ chmod 755 $ROOT/etc/init.d/orbit-growfs
 
 for s in devfs dmesg udev udev-trigger udev-settle; do chroot $ROOT rc-update add $s sysinit >/dev/null; done
 for s in hwclock modules sysctl hostname bootmisc syslog zram-init orbit-growfs; do chroot $ROOT rc-update add $s boot >/dev/null 2>&1 || true; done
-for s in dbus seatd networkmanager sshd orbit-usbnet orbit-hub orbit-kiosk; do chroot $ROOT rc-update add $s default >/dev/null; done
+for s in dbus seatd networkmanager sshd orbit-usbnet orbit-hub orbit-device orbit-kiosk; do chroot $ROOT rc-update add $s default >/dev/null; done
 # start default-runlevel services in parallel (boot speed)
 sed -i 's/^#\?rc_parallel=.*/rc_parallel="YES"/' $ROOT/etc/rc.conf
 for s in killprocs mount-ro savecache; do chroot $ROOT rc-update add $s shutdown >/dev/null 2>&1 || true; done

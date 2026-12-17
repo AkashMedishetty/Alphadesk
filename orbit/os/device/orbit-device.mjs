@@ -1,0 +1,224 @@
+#!/usr/bin/env node
+// Orbit OS device service: the tablet's own controls for the Orbit client.
+//
+// Listens on 127.0.0.1:8790 only. Runs as root (backlight, NetworkManager, reboot), so every
+// request must carry the header `X-Orbit-Device: 1` (a custom header forces a CORS preflight)
+// and come from an allowed origin:
+//   http://127.0.0.1:8787  the Orbit client (everything)
+//   chrome-extension://…      the WhatsApp panel extension's "◀ Orbit" button (its background
+//                              script makes the call: Chromium's Local Network Access rules
+//                              block web.whatsapp.com itself from reaching 127.0.0.1)
+//   https://web.whatsapp.com   accepted too, should the page context ever be allowed
+// Both of those may only POST /apps/show, and always get "orbit".
+// No dependencies: node:http + the system's nmcli/swaymsg.
+import http from 'node:http';
+import { execFile } from 'node:child_process';
+import { readFile, writeFile, readdir } from 'node:fs/promises';
+
+const HOST = '127.0.0.1';
+const PORT = Number(process.env.ORBIT_DEVICE_PORT || 8790);
+const CLIENT_ORIGINS = new Set(['http://127.0.0.1:8787', 'http://localhost:8787']);
+const WHATSAPP_ORIGIN = 'https://web.whatsapp.com';
+const XDG = process.env.ORBIT_XDG || '/run/orbit-xdg';
+const BACKLIGHT_DIR = '/sys/class/backlight';
+const BATTERY_DIR = '/sys/class/power_supply/qcom-battery';
+const CHARGER_DIR = '/sys/class/power_supply/qcom-smbchg-usb';
+// generated on first boot by the orbit-hub service (root only); handed to the local client so
+// the first-run "Set up this hub" needs no typing of the secret
+const SETUP_SECRET_FILE = process.env.ORBIT_SETUP_SECRET_FILE || '/var/lib/orbit-os/setup-secret';
+
+function run(cmd, args, { timeout = 20000, env } = {}) {
+	return new Promise((resolve) => {
+		execFile(cmd, args, { timeout, env: { ...process.env, ...env }, maxBuffer: 1 << 20 }, (err, stdout, stderr) => {
+			resolve({ ok: !err, code: err?.code ?? 0, stdout: String(stdout), stderr: String(stderr) });
+		});
+	});
+}
+const readTrim = (p) => readFile(p, 'utf8').then((s) => s.trim()).catch(() => null);
+
+async function backlight() {
+	const names = await readdir(BACKLIGHT_DIR).catch(() => []);
+	if (!names.length) return null;
+	const dir = `${BACKLIGHT_DIR}/${names[0]}`;
+	const value = Number(await readTrim(`${dir}/brightness`));
+	const max = Number(await readTrim(`${dir}/max_brightness`)) || 255;
+	return { dir, value, max, percent: Math.round((value / max) * 100) };
+}
+
+async function wifi() {
+	const radio = await run('nmcli', ['-t', '-f', 'WIFI', 'radio']);
+	const active = await run('nmcli', ['-t', '-f', 'ACTIVE,SSID,SIGNAL', 'dev', 'wifi']);
+	const cur = active.stdout.split('\n').find((l) => l.startsWith('yes:'));
+	const dev = await run('nmcli', ['-t', '-f', 'DEVICE,TYPE,STATE', 'dev']);
+	const wl = dev.stdout.split('\n').find((l) => l.split(':')[1] === 'wifi');
+	return {
+		available: Boolean(wl),
+		enabled: radio.stdout.trim() === 'enabled',
+		state: wl ? wl.split(':')[2] : 'unavailable',
+		ssid: cur ? cur.split(':')[1] : null,
+		signal: cur ? Number(cur.split(':')[2]) : null,
+	};
+}
+
+async function status() {
+	const [bl, w, release, uptime, cap, bstat, online] = await Promise.all([
+		backlight(),
+		wifi(),
+		readTrim('/etc/orbit-release'),
+		readTrim('/proc/uptime'),
+		readTrim(`${BATTERY_DIR}/capacity`),
+		readTrim(`${BATTERY_DIR}/status`),
+		readTrim(`${CHARGER_DIR}/online`),
+	]);
+	return {
+		battery: { percent: cap === null ? null : Number(cap), status: bstat, charging: online === '1' },
+		brightness: bl && { percent: bl.percent },
+		wifi: w,
+		os: { release, uptimeS: uptime ? Math.round(Number(uptime.split(' ')[0])) : null },
+	};
+}
+
+// nmcli -t escapes ':' inside fields as '\:'
+function splitTerse(line) {
+	const out = [];
+	let cur = '';
+	for (let i = 0; i < line.length; i++) {
+		if (line[i] === '\\' && i + 1 < line.length) cur += line[++i];
+		else if (line[i] === ':') (out.push(cur), (cur = ''));
+		else cur += line[i];
+	}
+	out.push(cur);
+	return out;
+}
+
+async function networks() {
+	const r = await run('nmcli', ['-t', '-f', 'IN-USE,SSID,SIGNAL,SECURITY', 'dev', 'wifi', 'list', '--rescan', 'auto']);
+	const seen = new Map();
+	for (const line of r.stdout.split('\n')) {
+		if (!line) continue;
+		const [inUse, ssid, signal, security] = splitTerse(line);
+		if (!ssid) continue;
+		const n = { ssid, signal: Number(signal), secure: Boolean(security && security !== '--'), active: inUse === '*' };
+		const prev = seen.get(ssid);
+		if (!prev || n.signal > prev.signal || n.active) seen.set(ssid, n);
+	}
+	return [...seen.values()].sort((a, b) => Number(b.active) - Number(a.active) || b.signal - a.signal);
+}
+
+async function swaySock() {
+	const names = await readdir(XDG).catch(() => []);
+	const s = names.find((n) => n.startsWith('sway-ipc.') && n.endsWith('.sock'));
+	return s ? `${XDG}/${s}` : null;
+}
+async function swaymsg(...args) {
+	const sock = await swaySock();
+	if (!sock) return { ok: false, stderr: 'sway is not running' };
+	return run('swaymsg', ['-s', sock, ...args]);
+}
+async function showApp(app) {
+	if (app === 'orbit') return swaymsg('workspace', 'number', '1');
+	if (app === 'whatsapp') {
+		// focus the WhatsApp window if it exists, else start it (as the session user, via sway)
+		const f = await swaymsg('[app_id="whatsapp"] focus');
+		if (f.ok && !/No matching node|error/i.test(f.stdout + f.stderr)) return f;
+		await swaymsg('workspace', 'number', '2');
+		return swaymsg('exec', '/usr/local/bin/orbit-app whatsapp');
+	}
+	return { ok: false, stderr: 'unknown app' };
+}
+
+function send(res, code, body, origin) {
+	const headers = { 'content-type': 'application/json', 'cache-control': 'no-store', vary: 'Origin' };
+	if (origin) headers['access-control-allow-origin'] = origin;
+	res.writeHead(code, headers);
+	res.end(JSON.stringify(body));
+}
+async function readJson(req) {
+	let raw = '';
+	for await (const c of req) {
+		raw += c;
+		if (raw.length > 64 * 1024) throw new Error('body too large');
+	}
+	return raw ? JSON.parse(raw) : {};
+}
+
+const server = http.createServer(async (req, res) => {
+	const origin = req.headers.origin;
+	const fromClient = origin && CLIENT_ORIGINS.has(origin);
+	const fromWhatsApp = origin === WHATSAPP_ORIGIN || Boolean(origin && origin.startsWith('chrome-extension://'));
+	const url = new URL(req.url, `http://${HOST}`);
+
+	if (req.method === 'OPTIONS') {
+		if (!fromClient && !fromWhatsApp) return send(res, 403, { error: 'origin not allowed' });
+		res.writeHead(204, {
+			'access-control-allow-origin': origin,
+			'access-control-allow-methods': 'GET, POST',
+			'access-control-allow-headers': 'content-type, x-orbit-device',
+			'access-control-max-age': '600',
+			'access-control-allow-private-network': 'true',
+			vary: 'Origin',
+		});
+		return res.end();
+	}
+	// Every request: allowed origin (or none: local tools such as curl) + our header.
+	if (origin && !fromClient && !fromWhatsApp) return send(res, 403, { error: 'origin not allowed' });
+	if (req.headers['x-orbit-device'] !== '1') return send(res, 403, { error: 'missing X-Orbit-Device header' }, origin);
+	// The WhatsApp page may only ask to go back to Orbit.
+	if (fromWhatsApp && !(req.method === 'POST' && url.pathname === '/apps/show')) return send(res, 403, { error: 'not allowed' }, origin);
+
+	try {
+		if (req.method === 'GET' && url.pathname === '/status') return send(res, 200, await status(), origin);
+		if (req.method === 'GET' && url.pathname === '/wifi/networks') return send(res, 200, { networks: await networks() }, origin);
+		if (req.method === 'GET' && url.pathname === '/setup-secret') {
+			if (!fromClient) return send(res, 403, { error: 'not allowed' }, origin);
+			return send(res, 200, { secret: await readTrim(SETUP_SECRET_FILE) }, origin);
+		}
+
+		if (req.method !== 'POST') return send(res, 404, { error: 'not found' }, origin);
+		const body = await readJson(req);
+		switch (url.pathname) {
+			case '/brightness': {
+				const bl = await backlight();
+				if (!bl) return send(res, 409, { error: 'no backlight' }, origin);
+				const pct = Math.min(100, Math.max(3, Number(body.percent)));
+				if (!Number.isFinite(pct)) return send(res, 400, { error: 'percent required' }, origin);
+				await writeFile(`${bl.dir}/brightness`, String(Math.round((pct / 100) * bl.max)));
+				return send(res, 200, { percent: pct }, origin);
+			}
+			case '/wifi/radio': {
+				const r = await run('nmcli', ['radio', 'wifi', body.on ? 'on' : 'off']);
+				return send(res, r.ok ? 200 : 500, { ok: r.ok, error: r.ok ? undefined : r.stderr.trim() }, origin);
+			}
+			case '/wifi/connect': {
+				const ssid = String(body.ssid || '');
+				if (!ssid || ssid.length > 64) return send(res, 400, { error: 'ssid required' }, origin);
+				const args = ['dev', 'wifi', 'connect', ssid];
+				if (body.password) args.push('password', String(body.password));
+				const r = await run('nmcli', args, { timeout: 45000 });
+				return send(res, r.ok ? 200 : 400, { ok: r.ok, error: r.ok ? undefined : (r.stderr || r.stdout).trim() }, origin);
+			}
+			case '/wifi/forget': {
+				const r = await run('nmcli', ['connection', 'delete', 'id', String(body.ssid || '')]);
+				return send(res, r.ok ? 200 : 400, { ok: r.ok }, origin);
+			}
+			case '/apps/show': {
+				const app = fromWhatsApp ? 'orbit' : String(body.app || '');
+				const r = await showApp(app);
+				return send(res, r.ok ? 200 : 500, { ok: r.ok, error: r.ok ? undefined : r.stderr.trim() }, origin);
+			}
+			case '/power': {
+				const action = body.action === 'poweroff' ? 'poweroff' : body.action === 'restart' ? 'reboot' : null;
+				if (!action) return send(res, 400, { error: 'action must be restart or poweroff' }, origin);
+				send(res, 200, { ok: true }, origin);
+				setTimeout(() => run(action, []), 500);
+				return;
+			}
+			default:
+				return send(res, 404, { error: 'not found' }, origin);
+		}
+	} catch (e) {
+		return send(res, 500, { error: String(e?.message || e) }, origin);
+	}
+});
+
+server.listen(PORT, HOST, () => console.log(`orbit-device listening on http://${HOST}:${PORT}`));

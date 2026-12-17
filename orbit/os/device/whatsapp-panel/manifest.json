@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "Orbit: WhatsApp panel",
+  "version": "1.0",
+  "description": "Adds a button to WhatsApp Web that switches back to Orbit on Orbit OS. It does not read or change chats.",
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://web.whatsapp.com/*"],
+      "js": ["back.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "host_permissions": ["http://127.0.0.1:8790/*"]
+}

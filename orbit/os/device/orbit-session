@@ -1,0 +1,13 @@
+#!/bin/sh
+# Orbit OS session: runs as user orbit under the orbit-kiosk service. Waits for the local
+# hub, then starts sway (kiosk config) with its own D-Bus session (squeekboard needs one).
+export XDG_RUNTIME_DIR=/run/orbit-xdg
+export LIBSEAT_BACKEND=seatd
+export XDG_SESSION_TYPE=wayland
+export XDG_CURRENT_DESKTOP=sway
+i=0
+until wget -q -O /dev/null http://127.0.0.1:8787/ || [ $i -ge 150 ]; do
+	i=$((i + 1))
+	sleep 0.2
+done
+exec dbus-run-session -- sway -c /etc/orbit/sway.conf

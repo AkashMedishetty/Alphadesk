@@ -24,6 +24,7 @@
     settings: () => import('./screens/Settings.svelte'),
     more: () => import('./screens/More.svelte'),
     onboarding: () => import('./screens/Onboarding.svelte'),
+    tablet: () => import('./screens/Tablet.svelte'),
   } satisfies Record<string, Loader>;
 
   /** The last non-overlay route: what stays visible under the command sheet. */
@@ -55,6 +56,8 @@
         return { loader: L.settings, props: {} };
       case 'more':
         return { loader: L.more, props: {} };
+      case 'tablet':
+        return { loader: L.tablet, props: {} };
       default:
         return { loader: null, props: {} };
     }

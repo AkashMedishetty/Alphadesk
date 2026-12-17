@@ -1,5 +1,5 @@
 #!/bin/busybox sh
-# Orbit OS — TB-8704 stage-1 debug initramfs.
+# Orbit OS — TB-8704 initramfs: boots Orbit OS from the eMMC or microSD, else a debug system.
 #
 # Runs entirely from RAM. It never mounts or writes the tablet's eMMC, so a reboot
 # returns the tablet to whatever was installed (LineageOS) untouched.
@@ -106,11 +106,65 @@ for r in /sys/class/usb_role/*/role; do
 	[ -f "$r" ] && echo device > "$r" 2>/dev/null
 done
 
+# USB link and telnet first: they are the way in if anything below goes wrong
 usb_up
-sleep 3
+telnetd -l /bin/sh -b 172.16.42.1:23 2>/dev/null
+# plain report download: nc 172.16.42.1 2323 > report.txt
+( while true; do nc -l -p 2323 < /report.txt 2>/dev/null || nc -l 172.16.42.1 2323 < /report.txt; done ) &
+NCLOOP=$!
 report
 
-# On-screen diagnostics (stage 1 has no other channel if USB networking fails)
+# ---- Orbit OS root: installed on the eMMC (userdata, ext4 LABEL=orbitroot), else microSD ----
+# Stays in this debug system if neither has a usable /sbin/init, or if /stay exists
+# (tb8704-boot.sh --stay creates it over telnet within the grace window below).
+ext4_label() {   # ext4 volume name: 16 bytes at superblock offset 1024 + 120
+	dd if="$1" bs=1 skip=1144 count=16 2>/dev/null | tr -d '\000'
+}
+emmc_root() {
+	for b in /sys/class/block/mmcblk0p*; do
+		[ "$(sed -n 's/^PARTNAME=//p' "$b/uevent" 2>/dev/null)" = userdata ] || continue
+		d=/dev/$(basename "$b")
+		[ "$(ext4_label "$d")" = orbitroot ] && echo "$d"
+		return 0
+	done
+}
+boot_root() {
+	n=0
+	while [ $n -lt 6 ] && [ ! -e /stay ]; do n=$((n + 1)); sleep 0.5; done   # 3 s grace
+	[ -e /stay ] && { say "  /stay: staying in debug mode"; return 1; }
+	dev=$(emmc_root)
+	if [ -z "$dev" ]; then
+		n=0
+		while [ $n -lt 6 ]; do   # the microSD can take a moment to appear
+			dev=$(findfs LABEL=orbitroot 2>/dev/null) && break
+			n=$((n + 1))
+			sleep 0.5
+		done
+	fi
+	[ -n "$dev" ] || { say "  no Orbit OS on eMMC or microSD: debug mode"; return 1; }
+	mkdir -p /newroot
+	mount -t ext4 -o rw,noatime "$dev" /newroot || { say "  could not mount $dev: debug mode"; return 1; }
+	if [ ! -x /newroot/sbin/init ]; then
+		say "  $dev has no /sbin/init: debug mode"
+		umount /newroot
+		return 1
+	fi
+	mkdir -p /newroot/var/log
+	cp /report.txt /newroot/var/log/orbit-initramfs-report.txt 2>/dev/null
+	say "  starting Orbit OS from $dev"
+	# hand over cleanly: the USB gadget and its address stay up (kernel state)
+	kill "$NCLOOP" 2>/dev/null
+	killall telnetd udhcpd nc 2>/dev/null
+	umount /sys/kernel/debug 2>/dev/null
+	umount /sys/kernel/config 2>/dev/null
+	mount --move /dev /newroot/dev
+	mount --move /proc /newroot/proc
+	mount --move /sys /newroot/sys
+	exec switch_root /newroot /sbin/init
+}
+boot_root
+
+# ---------------- debug mode from here on ----------------
 diag() {
 	say "  ---- USB diagnostics ----"
 	say "  udc: $(ls /sys/class/udc 2>/dev/null | tr '\n' ' ')"
@@ -119,17 +173,10 @@ diag() {
 	done
 	say "  deferred:"
 	sed 's#^[^ ]*/##' /sys/kernel/debug/devices_deferred 2>/dev/null | cut -c1-72 | while read -r l; do say "    $l"; done
-	dmesg | grep -iE "dwc3|qusb|usb|udc|gadget|phy|role" | grep -viE "usbcore: registered|usbhid|usbfs" | tail -14 | cut -c1-72 |
-		while read -r l; do say "  $l"; done
 	say "  ---- errors ----"
 	dmesg | grep -iE "error|fail|timeout|invalid|unsupported" | tail -10 | fold -w 72 | while read -r l; do say "  $l"; done
 }
 diag
-
-telnetd -l /bin/sh -b 172.16.42.1:23 2>/dev/null
-# plain report download: nc 172.16.42.1 2323 > report.txt
-( while true; do nc -l -p 2323 < /report.txt 2>/dev/null || nc -l 172.16.42.1 2323 < /report.txt; done ) &
-NCLOOP=$!
 
 say "  telnet 172.16.42.1        (shell)"
 say "  nc 172.16.42.1 2323 > report.txt   (hardware report)"
@@ -141,80 +188,22 @@ for p in /sys/class/power_supply/*; do
 done
 say "  input: $(grep '^N: Name' /proc/bus/input/devices | cut -d'"' -f2 | tr '\n' ',')"
 
-# ---- display (stage 2): MSM DRM + NT51021B panel driver ----
 say "  ---- display ----"
 say "  fb0: $(cat /sys/class/graphics/fb0/name 2>/dev/null)"
 for c in /sys/class/drm/card*-*; do
 	[ -d "$c" ] && say "  $(basename $c): $(cat $c/status 2>/dev/null) $(cat $c/enabled 2>/dev/null) $(head -1 $c/modes 2>/dev/null)"
 done
-dmesg | grep -iE "msm_dpu|msm_mdp|mdp5|dsi|panel|tb8704|drm" | tail -8 | fold -w 72 | while read -r l; do say "  $l"; done
 bl=$(ls -d /sys/class/backlight/* 2>/dev/null | head -1)
 if [ -n "$bl" ]; then
-	say "  backlight $(basename $bl): $(cat $bl/brightness)/$(cat $bl/max_brightness)"
-	say "  DISPLAY TEST: white 3 s, dim 3 s, back to text"
 	echo 0 > /sys/class/graphics/fb0/blank 2>/dev/null
 	echo 255 > "$bl/brightness"
-	# fill the whole framebuffer white (XRGB8888) so a lit panel is unmistakable
-	tr '\000' '\377' < /dev/zero | dd of=/dev/fb0 bs=4864 count=1920 2>/dev/null
-	sleep 3
-	echo 30 > "$bl/brightness"; sleep 3; echo 255 > "$bl/brightness"
-	clear > /dev/tty0 2>/dev/null
-	say "  display test done (brightness $(cat $bl/brightness))"
+	say "  backlight $(basename $bl): $(cat $bl/brightness)/$(cat $bl/max_brightness)"
 else
 	say "  backlight: none (panel driver not bound)"
 fi
 say ""
-
-# ---- full Orbit OS on microSD (ext4, LABEL=orbitroot) ----
-# Stays in this debug system if the card is missing, has no /sbin/init, or /stay exists
-# (the Mac's flash script creates /stay over telnet so the card is not in use while written).
-boot_sd_root() {
-	[ -e /stay ] && return 1
-	dev=""
-	n=0
-	while [ $n -lt 10 ]; do
-		dev=$(findfs LABEL=orbitroot 2>/dev/null) && break
-		n=$((n + 1))
-		sleep 1
-	done
-	if [ -z "$dev" ]; then
-		say "  no Orbit OS on microSD (LABEL=orbitroot): staying in debug mode"
-		return 1
-	fi
-	say "  Orbit OS found on $dev: starting in 5 s"
-	say "  (to stay here: telnet 172.16.42.1, then: touch /stay)"
-	sleep 5
-	if [ -e /stay ]; then
-		say "  /stay found: staying in debug mode"
-		return 1
-	fi
-	mkdir -p /newroot
-	if ! mount -t ext4 -o rw "$dev" /newroot; then
-		say "  could not mount $dev: staying in debug mode"
-		return 1
-	fi
-	if [ ! -x /newroot/sbin/init ]; then
-		say "  $dev has no /sbin/init: staying in debug mode"
-		umount /newroot
-		return 1
-	fi
-	mkdir -p /newroot/var/log
-	cp /report.txt /newroot/var/log/orbit-initramfs-report.txt 2>/dev/null
-	say "  switching to Orbit OS on $dev"
-	# hand over cleanly: the USB gadget and its address stay up (kernel state)
-	kill "$NCLOOP" 2>/dev/null
-	killall telnetd udhcpd nc 2>/dev/null
-	umount /sys/kernel/debug 2>/dev/null
-	umount /sys/kernel/config 2>/dev/null
-	mount --move /dev /newroot/dev
-	mount --move /proc /newroot/proc
-	mount --move /sys /newroot/sys
-	exec switch_root /newroot /sbin/init
-}
-boot_sd_root
-
-say "  next test image: run tb8704-boot.sh on the Mac (restarts into fastboot)"
-say "  or hold power ~10 s: the tablet restarts into LineageOS"
+say "  next test image: run tb8704-boot.sh on the Mac"
+say "  hold power ~10 s to restart"
 
 # keep a shell on the console too, and never exit (exiting init panics the kernel)
 while true; do

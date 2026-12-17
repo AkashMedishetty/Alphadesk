@@ -4,6 +4,9 @@
   import { relative } from '../lib/time.ts';
   import type { IconName } from '../lib/icons.ts';
   import Icon from '../components/Icon.svelte';
+  import { isOrbitOS, tablet } from '../lib/orbitOs.ts';
+
+  const orbitOS = isOrbitOS();
 
   const waiting = $derived(store.sessions.filter((s) => s.state === 'waiting').length);
   const dueNow = $derived(store.reminders.filter((r) => !r.done && Date.parse(r.dueAt) <= store.now).length);
@@ -24,6 +27,22 @@
 
 <div class="screen">
   <div class="screen-head"><h1>More</h1></div>
+  {#if orbitOS}
+    <div class="card list os">
+      <button class="row" onclick={() => tablet.show('whatsapp').catch((e) => store.toast('urgent', (e as Error).message))}>
+        <span class="ic wa"><Icon name="whatsapp" size={20} /></span>
+        <span class="grow title">WhatsApp</span>
+        <span class="meta">personal</span>
+        <Icon name="chevron" size={18} />
+      </button>
+      <a class="row" href="#/tablet">
+        <span class="ic"><Icon name="screen" size={20} /></span>
+        <span class="grow title">This tablet</span>
+        <span class="meta">Wi-Fi, brightness, power</span>
+        <Icon name="chevron" size={18} />
+      </a>
+    </div>
+  {/if}
   <div class="card list">
     {#each items as it (it.path)}
       <a class="row" href={'#' + it.path}>
@@ -74,6 +93,12 @@
   }
   .nh {
     margin-top: var(--s6);
+  }
+  .os {
+    margin-bottom: var(--s3);
+  }
+  .wa {
+    color: #25d366;
   }
   .unread .title {
     font-weight: 700;

@@ -1,0 +1,28 @@
+#!/bin/sh
+# orbit-app orbit|whatsapp — start one of the Orbit OS app windows (inside the sway session).
+# Both share one Chromium profile, so the second call only opens a window in the running
+# browser (no second browser process).
+set -eu
+COMMON="--ozone-platform=wayland --enable-wayland-ime --wayland-text-input-version=3 \
+--user-data-dir=/home/orbit/.config/orbit-chromium --load-extension=/opt/orbit/whatsapp-panel \
+--force-device-scale-factor=2 --touch-events=enabled --overscroll-history-navigation=0 \
+--ignore-gpu-blocklist --enable-gpu-rasterization \
+--no-first-run --noerrdialogs --disable-session-crashed-bubble --disable-infobars \
+--disable-features=Translate,TranslateUI,MediaRouter,OptimizationHints \
+--disable-component-update --disable-background-networking --password-store=basic"
+
+case "${1:-}" in
+orbit)
+	# platform=orbit-os: the client shows the tablet's own controls and the WhatsApp panel
+	# shellcheck disable=SC2086
+	exec chromium --app="http://127.0.0.1:8787/?platform=orbit-os" $COMMON
+	;;
+whatsapp)
+	# shellcheck disable=SC2086
+	exec chromium --app="https://web.whatsapp.com/" $COMMON
+	;;
+*)
+	echo "usage: orbit-app orbit|whatsapp" >&2
+	exit 2
+	;;
+esac

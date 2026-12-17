@@ -1,6 +1,7 @@
 <script lang="ts">
   import { store } from '../lib/store.svelte.ts';
   import { detectPlatform } from '../lib/platform.ts';
+  import { isOrbitOS, tablet } from '../lib/orbitOs.ts';
   import type { Device, User } from '../../../shared/protocol.ts';
   import Icon from '../components/Icon.svelte';
 
@@ -17,6 +18,19 @@
   let error = $state('');
   let showHub = $state(!!store.hubUrl);
   let hub = $state(store.hubUrl);
+
+  // Orbit OS: the hub runs on this tablet and the device service hands over its setup secret,
+  // so first-run setup is just "your name" → Set up.
+  if (isOrbitOS()) {
+    mode = 'setup';
+    deviceName = 'Orbit tablet';
+    tablet
+      .setupSecret()
+      .then((s) => {
+        if (s && !secret) secret = s;
+      })
+      .catch(() => {});
+  }
 
   function applyHub() {
     if (hub.trim().replace(/\/+$/, '') !== store.hubUrl) store.setHubUrl(hub);
