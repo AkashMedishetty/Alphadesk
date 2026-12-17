@@ -153,6 +153,7 @@ QtObject {
     property string pin: Native.load("pin")
     property int autoLockMin: Number(Native.load("autolock") || 10)
     property bool dnd: false
+    property bool keepAwake: false   // a video or slideshow is playing: no auto-lock
     function lock() { shade = false; switcher = false; assistant = false; locked = true; }
     function unlock() { locked = false; }
     function setPin(p) { pin = p; Native.save("pin", p); }
@@ -161,7 +162,7 @@ QtObject {
     property var _idle: Timer {
         interval: 15000
         repeat: true
-        running: !sys.locked && sys.autoLockMin > 0 && sys.scene !== "conference" && sys.scene !== "frontdesk" && sys.scene !== "dayof"
+        running: !sys.locked && !sys.keepAwake && sys.autoLockMin > 0 && sys.scene !== "conference" && sys.scene !== "frontdesk" && sys.scene !== "dayof"
         onTriggered: if (Date.now() - Native.lastInput > sys.autoLockMin * 60000) sys.lock()
     }
 

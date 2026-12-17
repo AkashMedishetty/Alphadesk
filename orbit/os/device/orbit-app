@@ -1,5 +1,5 @@
 #!/bin/sh
-# orbit-app orbit|whatsapp|badges|web <url> — start one of the Orbit OS Chromium windows (inside the sway session).
+# orbit-app orbit|whatsapp|badges|web <url>|mpv <file|url> — start one of the Orbit OS windows (inside the sway session).
 # Both share one Chromium profile, so the second call only opens a window in the running
 # browser (no second browser process).
 set -eu
@@ -30,8 +30,18 @@ web)
 	# shellcheck disable=SC2086
 	exec chromium --app="$2" $COMMON
 	;;
+mpv)
+	# Videos → "Play in mpv" (orbit-device POST /apps/mpv): full screen, Venus hardware decode
+	# (V4L2 mem2mem, /dev/video0-1), H.264 up to 1080p from YouTube (yt-dlp). mpv quits at the end
+	# (--keep-open=no) and Orbit comes back; the power button (lock, then wake) also returns to Orbit.
+	case "${2:-}" in /home/* | /media/* | http://* | https://*) ;; *) echo "orbit-app mpv: a file in /home or /media, or an http(s) URL" >&2; exit 2 ;; esac
+	mpv --fs --hwdec=v4l2m2m-copy --keep-open=no --force-window=immediate \
+		--ytdl-format='bestvideo[height<=?1080][vcodec^=avc1]+bestaudio/best[height<=?1080]/best' \
+		-- "$2" || true
+	exec swaymsg workspace number 1
+	;;
 *)
-	echo "usage: orbit-app orbit|whatsapp|badges|web <url>" >&2
+	echo "usage: orbit-app orbit|whatsapp|badges|web <url>|mpv <file|url>" >&2
 	exit 2
 	;;
 esac

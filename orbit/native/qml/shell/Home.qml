@@ -33,7 +33,7 @@ Item {
     Flickable {
     id: flick
     anchors.fill: parent
-    anchors.bottomMargin: 100
+    anchors.bottomMargin: 100 + (Media.active ? 76 : 0)   // room for the mini player
     clip: true
     contentHeight: Math.max(height, appsCol.y + appsCol.height + 24, dayCol.y + dayCol.height + 24)
     boundsBehavior: Flickable.StopAtBounds

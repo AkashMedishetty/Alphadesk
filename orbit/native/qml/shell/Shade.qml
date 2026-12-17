@@ -143,6 +143,7 @@ Item {
                 width: Sys.portrait ? parent.width : parent.width - 432
                 height: Sys.portrait ? parent.height - ctl.height - 22 : parent.height
                 spacing: 12
+                NowPlayingCard { id: nowPlaying }
                 RowLayout {
                     width: parent.width
                     height: 40
@@ -160,7 +161,7 @@ Item {
                 }
                 ListView {
                     width: parent.width
-                    height: parent.height - 52
+                    height: parent.height - 52 - (nowPlaying.visible ? nowPlaying.height + 12 : 0)
                     clip: true
                     spacing: 8
                     model: Store.notices.slice(0, 40)

@@ -13,7 +13,7 @@
 // No dependencies: node:http + the system's nmcli/swaymsg.
 import http from 'node:http';
 import { execFile } from 'node:child_process';
-import { readFile, writeFile, readdir } from 'node:fs/promises';
+import { readFile, writeFile, readdir, realpath, stat } from 'node:fs/promises';
 
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.ORBIT_DEVICE_PORT || 8790);
@@ -181,6 +181,44 @@ async function showWeb(url) {
 	return swaymsg('exec', `/usr/local/bin/orbit-app web '${u.href.replace(/'/g, '%27')}'`);
 }
 
+/**
+ * mpv for Videos: a file under /home or /media, or an http(s) URL (YouTube and friends play
+ * through mpv's yt-dlp hook when yt-dlp is installed), full screen on workspace 4 with the Venus
+ * hardware decoder (orbit-app mpv: `mpv --fs --hwdec=v4l2m2m-copy --keep-open=no …`). mpv quits
+ * at the end and orbit-app switches back to workspace 1; the power button (lock, then wake) also
+ * brings Orbit back. `{stop: true}` closes it.
+ */
+const MEDIA_ROOTS = ['/home/', '/media/'];
+async function playMpv(body) {
+	if (body.stop) return swaymsg('[app_id="mpv"] kill');
+	let target;
+	if (body.url) {
+		let u;
+		try {
+			u = new URL(String(body.url));
+		} catch {
+			return { ok: false, stderr: 'That is not a link' };
+		}
+		if (u.protocol !== 'https:' && u.protocol !== 'http:') return { ok: false, stderr: 'Only http(s) links play' };
+		// single-quoted for sway's exec (a quote in the URL is percent-encoded by URL)
+		target = u.href.replace(/'/g, '%27');
+	} else {
+		let real;
+		try {
+			real = await realpath(String(body.path || ''));
+		} catch {
+			return { ok: false, stderr: 'That file is not there' };
+		}
+		if (!MEDIA_ROOTS.some((r) => real.startsWith(r))) return { ok: false, stderr: 'Only files in /home or /media play in mpv' };
+		if (!(await stat(real)).isFile()) return { ok: false, stderr: 'Not a file' };
+		if (/['\n\r]/.test(real)) return { ok: false, stderr: 'Rename the file without quote marks to play it in mpv' };
+		target = real;
+	}
+	await swaymsg('[app_id="mpv"] kill'); // one mpv at a time
+	await swaymsg('workspace', 'number', '4');
+	return swaymsg('exec', `/usr/local/bin/orbit-app mpv '${target}'`);
+}
+
 function send(res, code, body, origin) {
 	const headers = { 'content-type': 'application/json', 'cache-control': 'no-store', vary: 'Origin' };
 	if (origin) headers['access-control-allow-origin'] = origin;
@@ -308,6 +346,10 @@ const server = http.createServer(async (req, res) => {
 				// ALSA master (no-op until the sound card is up)
 				const r = await run('amixer', ['-q', 'sset', 'Master', `${pct}%`]);
 				return send(res, 200, { ok: r.ok, percent: pct }, origin);
+			}
+			case '/apps/mpv': {
+				const r = await playMpv(body);
+				return send(res, r.ok ? 200 : 400, { ok: r.ok, error: r.ok ? undefined : (r.stderr || '').trim() || undefined }, origin);
 			}
 			case '/apps/web': {
 				const r = await showWeb(String(body.url || ''));

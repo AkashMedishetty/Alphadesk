@@ -103,10 +103,12 @@ Item {
 
         // ── right: waiting notifications ──
         Column {
+            id: noteCol
             x: Sys.portrait ? 48 : parent.width - width - 56
             y: Sys.portrait ? dayCol.y + dayCol.height + 36 : 100
             width: Sys.portrait ? parent.width - 96 : 340
             spacing: 10
+            Item { width: parent.width; height: npCard.height; visible: npCard.visible }   // room for "Now playing" (drawn above the swipe area)
             Repeater {
                 model: lk.latest
                 Card {
@@ -171,6 +173,15 @@ Item {
         onPositionChanged: function (e) { if (!lk.leaving) lk.drag = Math.max(0, y0 - e.y); }
         onReleased: lk.release()
         onClicked: if (Sys.night) Sys.wake()
+    }
+    // "Now playing" sits over the swipe area so its buttons take taps
+    NowPlayingCard {
+        id: npCard
+        visible: Media.active && !lk.askPin
+        x: noteCol.x
+        y: noteCol.y - lk.drag * 0.6
+        width: noteCol.width
+        opacity: content.opacity
     }
     NumberAnimation { id: snapBack; target: lk; property: "drag"; to: 0; duration: Theme.slow; easing.type: Easing.OutBack }
     SequentialAnimation {
