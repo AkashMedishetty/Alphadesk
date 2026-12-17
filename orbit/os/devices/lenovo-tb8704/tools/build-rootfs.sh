@@ -92,7 +92,7 @@ mkdir -p /work/npm-cache
 	&& npm prune --omit=dev --no-audit --no-fund --loglevel=error)
 [ -f /build/orbit/client/dist/index.html ] && [ -f /build/orbit/hub/dist/bundle/hub.mjs ] || { echo "[inside] ERROR: Orbit build failed"; exit 1; }
 # the native Orbit OS shell (Qt Quick)
-apk add -q -U cmake samurai g++ qt6-qtbase-dev qt6-qtdeclarative-dev qt6-qtwebsockets-dev >/dev/null
+apk add -q -U cmake samurai g++ qt6-qtbase-dev qt6-qtdeclarative-dev qt6-qtwebsockets-dev qt6-qtshadertools-dev >/dev/null
 cmake -S /build/orbit/native -B /build/native-build -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null
 ninja -C /build/native-build >/dev/null
 [ -x /build/native-build/orbit ] || { echo "[inside] ERROR: native shell build failed"; exit 1; }

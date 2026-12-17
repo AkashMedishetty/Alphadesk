@@ -26,7 +26,7 @@ log "source ${REV%"${REV#????????????}"}"
 if [ "$BUILD" = 1 ]; then
 	docker run --rm --platform linux/arm64 -v "$WORK:/w" alpine:edge sh -c '
 		set -e
-		apk add -q -U cmake samurai g++ binutils qt6-qtbase-dev qt6-qtdeclarative-dev qt6-qtwebsockets-dev qt6-qtmultimedia-dev >/dev/null
+		apk add -q -U cmake samurai g++ binutils qt6-qtbase-dev qt6-qtdeclarative-dev qt6-qtwebsockets-dev qt6-qtmultimedia-dev qt6-qtshadertools-dev >/dev/null
 		rm -rf /tmp/b && cp -r /w/src /tmp/src
 		cmake -S /tmp/src/orbit/native -B /tmp/b -G Ninja -DCMAKE_BUILD_TYPE=Release -Wno-dev >/dev/null
 		ninja -C /tmp/b >/tmp/ninja.log 2>&1 || { tail -40 /tmp/ninja.log; exit 1; }
