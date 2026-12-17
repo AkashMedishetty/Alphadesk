@@ -124,7 +124,27 @@ async function showApp(app) {
 		await swaymsg('workspace', 'number', '2');
 		return swaymsg('exec', '/usr/local/bin/orbit-app whatsapp');
 	}
+	if (app === 'badges') {
+		const f = await swaymsg('[title="Badge"] focus');
+		if (f.ok && !/No matching node|error/i.test(f.stdout + f.stderr)) return f;
+		await swaymsg('workspace', 'number', '3');
+		return swaymsg('exec', '/usr/local/bin/orbit-app badges');
+	}
 	return { ok: false, stderr: 'unknown app' };
+}
+
+/** A custom web app (Orbit OS app manifest kind "web") in its own Chromium window on workspace 3. */
+async function showWeb(url) {
+	let u;
+	try {
+		u = new URL(url);
+	} catch {
+		return { ok: false, stderr: 'invalid url' };
+	}
+	if (u.protocol !== 'https:' && u.protocol !== 'http:') return { ok: false, stderr: 'http(s) only' };
+	await swaymsg('workspace', 'number', '3');
+	// single-quoted for sway's exec (a quote in the URL is percent-encoded by URL)
+	return swaymsg('exec', `/usr/local/bin/orbit-app web '${u.href.replace(/'/g, '%27')}'`);
 }
 
 function send(res, code, body, origin) {
@@ -170,7 +190,7 @@ const server = http.createServer(async (req, res) => {
 		if (req.method === 'GET' && url.pathname === '/status') return send(res, 200, await status(), origin);
 		if (req.method === 'GET' && url.pathname === '/wifi/networks') return send(res, 200, { networks: await networks() }, origin);
 		if (req.method === 'GET' && url.pathname === '/setup-secret') {
-			if (!fromClient) return send(res, 403, { error: 'not allowed' }, origin);
+			if (origin && !fromClient) return send(res, 403, { error: 'not allowed' }, origin);
 			return send(res, 200, { secret: await readTrim(SETUP_SECRET_FILE) }, origin);
 		}
 
@@ -205,6 +225,10 @@ const server = http.createServer(async (req, res) => {
 				const app = fromWhatsApp ? 'orbit' : String(body.app || '');
 				const r = await showApp(app);
 				return send(res, r.ok ? 200 : 500, { ok: r.ok, error: r.ok ? undefined : r.stderr.trim() }, origin);
+			}
+			case '/apps/web': {
+				const r = await showWeb(String(body.url || ''));
+				return send(res, r.ok ? 200 : 400, { ok: r.ok, error: r.ok ? undefined : r.stderr.trim() }, origin);
 			}
 			case '/power': {
 				const action = body.action === 'poweroff' ? 'poweroff' : body.action === 'restart' ? 'reboot' : null;

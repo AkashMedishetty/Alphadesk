@@ -65,7 +65,7 @@ log "modules from ${REV:0:12}"
 git -C "$CLONE" fetch --no-tags -q origin "$SRCBRANCH"
 SRCREV="$(git -C "$CLONE" rev-parse "refs/remotes/origin/$SRCBRANCH")"
 rm -rf "$WORK/src" && mkdir -p "$WORK/src"
-git -C "$CLONE" archive "$SRCREV" orbit/hub orbit/client orbit/shared orbit/package.json orbit/os/device | tar -x -C "$WORK/src"
+git -C "$CLONE" archive "$SRCREV" orbit/hub orbit/client orbit/shared orbit/package.json orbit/os/device orbit/native | tar -x -C "$WORK/src"
 echo "${SRCREV}" > "$WORK/src/REV"
 log "Orbit source from ${SRCREV:0:12}"
 
@@ -91,6 +91,12 @@ mkdir -p /work/npm-cache
 		--packages=external --outfile=dist/bundle/hub.mjs --log-level=warning \
 	&& npm prune --omit=dev --no-audit --no-fund --loglevel=error)
 [ -f /build/orbit/client/dist/index.html ] && [ -f /build/orbit/hub/dist/bundle/hub.mjs ] || { echo "[inside] ERROR: Orbit build failed"; exit 1; }
+# the native Orbit OS shell (Qt Quick)
+apk add -q -U cmake samurai g++ qt6-qtbase-dev qt6-qtdeclarative-dev qt6-qtwebsockets-dev >/dev/null
+cmake -S /build/orbit/native -B /build/native-build -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null
+ninja -C /build/native-build >/dev/null
+[ -x /build/native-build/orbit ] || { echo "[inside] ERROR: native shell build failed"; exit 1; }
+echo "[inside] native shell: $(du -h /build/native-build/orbit | cut -f1)"
 
 echo "[inside] installing Alpine edge + Orbit shell into $ROOT"
 mkdir -p $ROOT/etc/apk
@@ -103,7 +109,8 @@ apk add -q -U --root $ROOT --initdb --cache-dir /work/apk-cache \
 	dbus dbus-openrc seatd seatd-openrc \
 	networkmanager networkmanager-wifi networkmanager-cli networkmanager-openrc wpa_supplicant \
 	mesa-dri-gallium mesa-egl mesa-gbm \
-	sway chromium font-inter font-noto font-noto-emoji \
+	sway chromium font-inter font-noto font-noto-emoji font-dejavu \
+	qt6-qtbase qt6-qtdeclarative qt6-qtwebsockets qt6-qtsvg qt6-qtwayland \
 	nodejs \
 	zram-init zram-init-openrc \
 	openssh openssh-server-pam sudo bash nano htop tzdata ca-certificates \
@@ -154,6 +161,9 @@ cp $D/orbit-device.mjs $ROOT/opt/orbit/device/
 cp -r $D/whatsapp-panel $ROOT/opt/orbit/whatsapp-panel
 cp $D/sway.conf $ROOT/etc/orbit/sway.conf
 install -m 0755 $D/orbit-app $ROOT/usr/local/bin/orbit-app
+install -m 0755 $D/orbit-shell $ROOT/usr/local/bin/orbit-shell
+install -m 0755 /build/native-build/orbit $ROOT/usr/local/bin/orbit
+mkdir -p $ROOT/etc/orbit/apps.d $ROOT/etc/orbit/scenes.d
 install -m 0755 $D/orbit-session $ROOT/usr/local/bin/orbit-session
 install -m 0755 $D/orbit-time $ROOT/etc/init.d/orbit-time
 mkdir -p $ROOT/etc/periodic/15min
