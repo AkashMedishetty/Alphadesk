@@ -103,8 +103,12 @@ Window {
                     readonly property bool paneB: host.split && Sys.splitApp === appId
                     x: paneB && !host.vertical ? host.cut + host.gap / 2 : 0
                     y: paneB && host.vertical ? host.cut + host.gap / 2 : 0
-                    width: !host.split || host.vertical ? host.width : (paneA ? host.cut - host.gap / 2 : host.width - host.cut - host.gap / 2)
-                    height: !host.split || !host.vertical ? host.height : (paneA ? host.cut - host.gap / 2 : host.height - host.cut - host.gap / 2)
+                    // hidden apps keep their last size: a keyboard or rotation doesn't re-lay out every app
+                    readonly property real wantW: !host.split || host.vertical ? host.width : (paneA ? host.cut - host.gap / 2 : host.width - host.cut - host.gap / 2)
+                    readonly property real wantH: !host.split || !host.vertical ? host.height : (paneA ? host.cut - host.gap / 2 : host.height - host.cut - host.gap / 2)
+                    Binding on width { value: ld.wantW; when: ld.visible; restoreMode: Binding.RestoreNone }
+                    Binding on height { value: ld.wantH; when: ld.visible; restoreMode: Binding.RestoreNone }
+                    Component.onCompleted: { width = wantW; height = wantH; }
                     visible: paneA || paneB
                     clip: host.split
                     asynchronous: Native.env("ORBIT_ASYNC_APPS") === "1"   // measured: async incubation made frames 4x worse
