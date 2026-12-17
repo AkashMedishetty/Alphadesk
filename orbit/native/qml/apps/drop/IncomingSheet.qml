@@ -14,7 +14,15 @@ Sheet {
     property bool busy: false
     readonly property bool isText: !!(req && req.text !== null && req.text !== undefined)
     readonly property bool noRoom: !!(req && req.freeBytes !== null && req.freeBytes !== undefined && req.totalSize > req.freeBytes)
-    onReqChanged: { remember = req ? !!req.known : false; busy = false; }
+    // the state is re-read on every change: reset the tick only for a new request
+    property string _rid: ""
+    onReqChanged: {
+        var id = req ? req.id : "";
+        if (id === _rid) return;
+        _rid = id;
+        remember = req ? !!req.known : false;
+        busy = false;
+    }
 
     header: Component {
         Row {
