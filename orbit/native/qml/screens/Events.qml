@@ -20,9 +20,12 @@ Screen {
     property int limit: 100
     readonly property var all: groups[tab]
     readonly property var list: all.slice(0, limit)
+    // live is the spark (blue), confirmed is structure (violet)
+    function statusTone(st) { return st === "live" ? "accent" : st === "confirmed" ? "strong" : (L.STATUS_TONE[st] || ""); }
 
     ScreenHead { title: "Events" }
-    Row {
+    Flow {
+        width: parent.width
         spacing: Theme.s2
         Repeater {
             model: s.tabs
@@ -40,38 +43,40 @@ Screen {
             Card {
                 required property var modelData
                 width: (s.innerWidth - 12 * (parent.columns - 1)) / parent.columns
-                implicitHeight: Math.max(96, info.implicitHeight + 32)
-                border.color: modelData.status === "live" ? Qt.rgba(Theme.success.r, Theme.success.g, Theme.success.b, 0.4) : Theme.line
+                implicitHeight: Math.max(104, info.implicitHeight + 36)
+                border.color: modelData.status === "live" ? Theme.accent : Theme.line
+                // the date: month in DM Mono over the day, on a capsule
                 Rectangle {
                     id: dbox
-                    x: 16; y: 16
-                    width: 52; height: 56; radius: 12
-                    color: Theme.surface2
+                    x: 18; y: 18
+                    width: 48; height: 64; radius: 24
+                    color: modelData.status === "live" ? Theme.strong : Theme.strongSoft
                     Column {
                         anchors.centerIn: parent
-                        Txt { text: T.fmtMonth(modelData.startsAt).toUpperCase(); font.pixelSize: 10; font.weight: Font.DemiBold; color: Theme.accent; anchors.horizontalCenter: parent.horizontalCenter }
-                        Txt { text: T.fmtDayNum(modelData.startsAt); font.pixelSize: Theme.tLg + 2; font.weight: Font.DemiBold; anchors.horizontalCenter: parent.horizontalCenter }
+                        spacing: 1
+                        MonoLabel { text: T.fmtMonth(modelData.startsAt); color: modelData.status === "live" ? Theme.strongInk : Theme.strong; opacity: 0.8; anchors.horizontalCenter: parent.horizontalCenter }
+                        Txt { text: T.fmtDayNum(modelData.startsAt); font.pixelSize: Theme.tLg + 2; font.weight: Font.Medium; color: modelData.status === "live" ? Theme.strongInk : Theme.strong; anchors.horizontalCenter: parent.horizontalCenter }
                     }
                 }
                 Column {
                     id: info
-                    x: 84; y: 16
-                    width: parent.width - 100
-                    spacing: 5
-                    Txt { width: parent.width; text: modelData.title; lines: 2; font.weight: Font.DemiBold }
+                    x: 84; y: 18
+                    width: parent.width - 102
+                    spacing: 6
+                    Txt { width: parent.width; text: modelData.title; lines: 2; font.weight: Font.Medium }
                     Txt { width: parent.width; text: modelData.client + (modelData.venue ? " · " + modelData.venue : ""); lines: 1; color: Theme.text2; font.pixelSize: Theme.tSm }
                     Flow {
                         width: parent.width
-                        spacing: 8
-                        Pill { text: modelData.status; tone: L.STATUS_TONE[modelData.status] || "" }
-                        Txt { text: T.fmtDay(modelData.startsAt) + " · " + T.fmtTime(modelData.startsAt); color: Theme.text3; font.pixelSize: Theme.tXs; height: 22; verticalAlignment: Text.AlignVCenter }
-                        Txt { visible: !!modelData.budget; text: D.money(modelData.budget, modelData.currency); color: Theme.text3; font.pixelSize: Theme.tXs; height: 22; verticalAlignment: Text.AlignVCenter }
+                        spacing: 10
+                        Pill { text: modelData.status; tone: s.statusTone(modelData.status); dot: modelData.status === "live"; pulse: modelData.status === "live" }
+                        MonoLabel { text: T.fmtDay(modelData.startsAt) + " · " + T.fmtTime(modelData.startsAt); height: 24; verticalAlignment: Text.AlignVCenter }
+                        MonoLabel { visible: !!modelData.budget; text: D.money(modelData.budget, modelData.currency); height: 24; verticalAlignment: Text.AlignVCenter }
                     }
                     Row {
                         visible: modelData.issues.length > 0
-                        spacing: 6
-                        Icon { name: "alert"; size: 14; color: Theme.warn }
-                        Txt { width: info.width - 20; text: (modelData.issues[0] || "") + (modelData.issues.length > 1 ? " +" + (modelData.issues.length - 1) : ""); lines: 1; color: Theme.warn; font.pixelSize: Theme.tXs }
+                        spacing: 8
+                        Dot { tone: "warn"; size: 6; anchors.verticalCenter: parent.verticalCenter }
+                        Txt { width: info.width - 14; text: (modelData.issues[0] || "") + (modelData.issues.length > 1 ? " +" + (modelData.issues.length - 1) : ""); lines: 1; color: Theme.warn; font.pixelSize: Theme.tXs + 1 }
                     }
                 }
                 Press { onClicked: Store.go("/events/" + modelData.id) }

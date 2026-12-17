@@ -44,42 +44,44 @@ Item {
                     required property var modelData
                     readonly property var d: modelData
                     width: (scr.innerWidth - 12 * (parent.columns - 1)) / parent.columns
-                    implicitHeight: dc.implicitHeight + 32
-                    opacity: d.online ? 1 : 0.7
+                    implicitHeight: dc.implicitHeight + 36
+                    opacity: d.online ? 1 : 0.75
                     Column {
                         id: dc
-                        x: 16; y: 16
-                        width: parent.width - 32
-                        spacing: 12
+                        x: 18; y: 18
+                        width: parent.width - 36
+                        spacing: 14
                         RowLayout {
                             width: parent.width
                             spacing: 12
-                            Rectangle { width: 40; height: 40; radius: 12; color: Theme.surface2; Icon { anchors.centerIn: parent; name: s.kindIcon[d.kind] || "devices"; size: 20; color: Theme.text2 } }
+                            Rectangle { width: 42; height: 42; radius: 21; color: d.online ? Theme.strongSoft : Theme.surface2; Icon { anchors.centerIn: parent; name: s.kindIcon[d.kind] || "devices"; size: 20; color: d.online ? Theme.strong : Theme.text3 } }
                             Column {
                                 Layout.fillWidth: true
-                                spacing: 3
+                                spacing: 4
                                 Row {
+                                    width: parent.width
                                     spacing: 8
-                                    Txt { text: d.name; font.weight: Font.DemiBold; lines: 1 }
-                                    Pill { visible: d.id === s.thisDevice; text: "This device"; tone: "accent" }
+                                    Txt { width: Math.min(implicitWidth, parent.width - (mine.visible ? mine.width + 8 : 0)); text: d.name; font.weight: Font.Medium; lines: 1; anchors.verticalCenter: parent.verticalCenter }
+                                    Pill { id: mine; visible: d.id === s.thisDevice; text: "This device"; tone: "strong"; anchors.verticalCenter: parent.verticalCenter }
                                 }
                                 Row {
-                                    spacing: 6
-                                    Dot { tone: d.online ? "live" : ""; anchors.verticalCenter: parent.verticalCenter }
-                                    Txt { text: (d.online ? "Online" : "Last seen " + T.relative(d.lastSeenAt, Store.now)) + " · " + (s.platformName[d.platform] || d.platform); color: Theme.text3; font.pixelSize: Theme.tXs }
+                                    spacing: 7
+                                    Dot { tone: d.online ? "accent" : ""; size: 6; pulse: false; anchors.verticalCenter: parent.verticalCenter }
+                                    MonoLabel { text: (d.online ? "Online" : "Seen " + T.relative(d.lastSeenAt, Store.now)) + " · " + (s.platformName[d.platform] || d.platform); anchors.verticalCenter: parent.verticalCenter }
                                 }
                             }
                         }
                         Flow {
                             visible: !!d.status && Object.keys(d.status).length > 0
                             width: parent.width
-                            spacing: 14
+                            spacing: 18
                             Repeater {
                                 model: d.status ? Object.keys(d.status).slice(0, 6) : []
                                 Column {
                                     required property var modelData
-                                    Txt { text: modelData; color: Theme.text3; font.pixelSize: Theme.t2xs }
-                                    Txt { text: String(d.status[modelData]); font.pixelSize: Theme.tSm }
+                                    spacing: 2
+                                    MonoLabel { text: modelData.replace(/([a-z])([A-Z])/g, "$1 $2") }
+                                    Txt { text: String(d.status[modelData]); font.pixelSize: Theme.tSm + 1 }
                                 }
                             }
                         }
@@ -99,9 +101,9 @@ Item {
         }
         Empty { visible: !Store.devices.length; icon: "devices"; text: "No devices yet." }
         Row {
-            spacing: 8
-            Icon { name: "info"; size: 14; color: Theme.text3 }
-            Txt { width: scr.innerWidth - 22; text: "Install the Orbit helper on your Mac or PC to send clipboard, open links, start remote desktop and run approved commands."; color: Theme.text3; font.pixelSize: Theme.tSm }
+            spacing: 10
+            Dot { tone: ""; size: 6; anchors.top: parent.top; anchors.topMargin: 7 }
+            Txt { width: scr.innerWidth - 16; text: "Install the Orbit helper on your Mac or PC to send to its clipboard, open links, start remote desktop and run approved commands."; color: Theme.text2; font.pixelSize: Theme.tSm + 1 }
         }
     }
 
@@ -109,7 +111,7 @@ Item {
         visible: !!s.prompt
         title: s.prompt ? s.prompt.label : ""
         onClosed: s.prompt = null
-        Txt { width: parent.width; text: s.prompt ? "On " + s.prompt.device.name + (s.prompt.action === "run" ? " — runs only after you approve it." : "") : ""; color: Theme.text2 }
+        Txt { width: parent.width; text: s.prompt ? "On " + s.prompt.device.name + (s.prompt.action === "run" ? ". It runs only after you approve it." : ".") : ""; color: Theme.text2 }
         Input { id: val; width: parent.width; placeholderText: s.prompt ? s.prompt.placeholder : ""; monoFont: !!s.prompt && s.prompt.field === "command"; onAccepted: s.submit() }
         Btn { width: parent.width; kind: "primary"; text: s.prompt && s.prompt.action === "run" ? "Request approval" : "Send"; enabled: val.text.trim() !== ""; onClicked: s.submit() }
     }
@@ -123,9 +125,10 @@ Item {
             Row {
                 required property var modelData
                 required property int index
-                spacing: 12
-                Rectangle { width: 26; height: 26; radius: 13; color: Theme.accentSoft; Txt { anchors.centerIn: parent; text: index + 1; color: Theme.accent; font.weight: Font.Bold; font.pixelSize: Theme.tSm } }
-                Txt { width: 400; text: modelData; color: Theme.text2 }
+                width: parent.width
+                spacing: 14
+                Rectangle { width: 28; height: 28; radius: 14; color: Theme.strongSoft; Txt { anchors.centerIn: parent; text: index + 1; color: Theme.strong; font.family: Theme.mono; font.pixelSize: Theme.tSm } }
+                Txt { width: parent.width - 42; text: modelData; color: Theme.text2; anchors.verticalCenter: parent.verticalCenter }
             }
         }
         Repeater {
@@ -134,20 +137,20 @@ Item {
                 required property var modelData
                 readonly property var code: /(\d{3})\s?(\d{3})/.exec(modelData.title + " " + (modelData.body || ""))
                 width: parent.width
-                implicitHeight: 96
+                implicitHeight: 104
                 Column {
                     anchors.centerIn: parent
-                    spacing: 4
-                    Txt { text: parent.parent.code ? parent.parent.code[1] + " " + parent.parent.code[2] : modelData.title; font.pixelSize: 40; font.weight: Font.Bold; font.letterSpacing: 4; anchors.horizontalCenter: parent.horizontalCenter }
-                    Txt { visible: !!modelData.body; text: modelData.body || ""; color: Theme.text3; font.pixelSize: Theme.tXs; anchors.horizontalCenter: parent.horizontalCenter }
+                    spacing: 6
+                    Txt { text: parent.parent.code ? parent.parent.code[1] + " " + parent.parent.code[2] : modelData.title; font.family: Theme.mono; font.pixelSize: 40; font.letterSpacing: 4; color: Theme.strong; anchors.horizontalCenter: parent.horizontalCenter }
+                    MonoLabel { visible: !!modelData.body; text: modelData.body || ""; anchors.horizontalCenter: parent.horizontalCenter }
                 }
             }
         }
         Row {
             visible: !s.pairNotices.length
-            spacing: 8
-            Dot { tone: "accent"; pulse: true; anchors.verticalCenter: parent.verticalCenter }
-            Txt { text: "Waiting for a device to request pairing…"; color: Theme.text3 }
+            spacing: 12
+            DotLoader { size: 6; anchors.verticalCenter: parent.verticalCenter }
+            Txt { text: "Waiting for a device to ask to pair"; color: Theme.text2; anchors.verticalCenter: parent.verticalCenter }
         }
     }
 }

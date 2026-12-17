@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Controls.Basic
 import Orbit
 
 // This tablet: WhatsApp panel, battery, brightness, Wi-Fi, system, restart / power off.
@@ -16,13 +15,15 @@ Screen {
     property string confirmPower: ""
     Timer { id: powerTimer; interval: 4000; onTriggered: s.confirmPower = "" }
     Timer { interval: 15000; running: s.visible; repeat: true; triggeredOnStart: true; onTriggered: s.refresh() }
-    Timer { id: brightTimer; interval: 60; onTriggered: Store.device("POST", "/brightness", { percent: Math.round(bright.value) }).then(null, function () {}) }
+    Timer { id: brightTimer; interval: 60; onTriggered: Store.device("POST", "/brightness", { percent: s.brightPct }).then(null, function () {}) }
+    property bool dragging: false
+    readonly property int brightPct: Math.round(3 + bright.value * 97)
     Component.onCompleted: refresh().then(function () { if (s.st && s.st.wifi.enabled) s.scan(); })
 
     function refresh() {
         return Store.device("GET", "/status").then(function (r) {
             s.st = r; s.offline = false;
-            if (r.brightness && !bright.pressed) bright.value = r.brightness.percent;
+            if (r.brightness && !s.dragging) bright.value = (r.brightness.percent - 3) / 97;
         }, function () { s.offline = true; });
     }
     function scan() {
@@ -56,7 +57,7 @@ Screen {
     readonly property string uptime: st && st.os.uptimeS ? Math.floor(st.os.uptimeS / 3600) + " h " + Math.floor((st.os.uptimeS % 3600) / 60) + " min" : "—"
 
     ScreenHead { title: "This tablet" }
-    Empty { visible: s.offline; text: "The tablet's device service is not answering (orbit-device on 127.0.0.1:8790)." }
+    Empty { visible: s.offline; text: "The tablet’s device service isn’t answering (orbit-device on 127.0.0.1:8790)." }
 
     Column {
         visible: !s.offline
@@ -70,13 +71,14 @@ Screen {
                 id: wa
                 last: true
                 onClicked: Store.showApp("whatsapp")
-                Rectangle { width: 36; height: 36; radius: 10; color: Qt.rgba(37 / 255, 211 / 255, 102 / 255, 0.16); Icon { anchors.centerIn: parent; name: "whatsapp"; color: Theme.wa } }
+                Rectangle { width: 38; height: 38; radius: 19; color: Theme.strongSoft; Icon { anchors.centerIn: parent; name: "whatsapp"; size: 19; color: Theme.strong } }
                 Column {
                     Layout.fillWidth: true
+                    spacing: 2
                     Txt { text: "WhatsApp"; font.weight: Font.Medium }
                     Txt { width: parent.width; text: "Personal chats, linked to your phone. “◀ Orbit” comes back."; color: Theme.text2; font.pixelSize: Theme.tSm; lines: 1 }
                 }
-                Icon { name: "chevron"; size: 18; color: Theme.text3 }
+                Icon { name: "chevron"; size: 16; color: Theme.text3 }
             }
         }
 
@@ -89,28 +91,29 @@ Screen {
                 width: parent.width
                 Row1 {
                     tappable: false
-                    Icon { name: "bolt"; color: Theme.text2 }
+                    Icon { name: "bolt"; color: Theme.strong }
                     Txt { Layout.fillWidth: true; text: "Battery"; font.weight: Font.Medium }
-                    Txt { text: (s.st && s.st.battery.percent !== null ? s.st.battery.percent : "—") + "%" + (s.st && s.st.battery.charging ? " · charging" : ""); color: Theme.text3; font.pixelSize: Theme.tSm }
+                    MonoLabel { text: (s.st && s.st.battery.percent !== null ? s.st.battery.percent : "—") + "%" + (s.st && s.st.battery.charging ? " · charging" : "") }
                 }
                 Row1 {
                     last: true
                     tappable: false
-                    Icon { name: "sun"; color: Theme.text2 }
-                    Slider {
+                    Icon { name: "sun"; color: Theme.strong }
+                    LineSlider {
                         id: bright
                         Layout.fillWidth: true
-                        from: 3; to: 100; value: 80
-                        onMoved: brightTimer.restart()
+                        value: 0.8
+                        onMoved: { s.dragging = true; brightTimer.restart(); dragEnd.restart(); }
+                        Timer { id: dragEnd; interval: 1200; onTriggered: s.dragging = false }
                     }
-                    Txt { text: Math.round(bright.value) + "%"; color: Theme.text3; font.pixelSize: Theme.tSm; Layout.preferredWidth: 40 }
+                    MonoLabel { text: s.brightPct + "%"; horizontalAlignment: Text.AlignRight; Layout.preferredWidth: 40 }
                 }
             }
         }
 
         SectionHead {
             title: "Wi-Fi"
-            Btn { visible: !!s.st && s.st.wifi.available; small: true; kind: s.st && !s.st.wifi.enabled ? "primary" : ""; text: s.st && s.st.wifi.enabled ? "Turn off" : "Turn on"; enabled: !s.busy; onClicked: s.toggleWifi() }
+            Toggle { visible: !!s.st && s.st.wifi.available; checked: !!s.st && s.st.wifi.enabled; enabled: !s.busy; onToggled: s.toggleWifi() }
         }
         Empty { visible: !!s.st && !s.st.wifi.available; text: "No Wi-Fi adapter yet." }
         Card {
@@ -132,10 +135,11 @@ Screen {
                             onClicked: if (!modelData.active) s.join(modelData)
                             Column {
                                 Layout.fillWidth: true
-                                Txt { text: modelData.ssid; font.weight: Font.Medium }
-                                Txt { text: (modelData.active ? "Connected" : modelData.secure ? "Secured" : "Open") + " · " + modelData.signal + "%"; color: Theme.text2; font.pixelSize: Theme.tSm }
+                                spacing: 3
+                                Txt { text: modelData.ssid; font.weight: Font.Medium; color: modelData.active ? Theme.strong : Theme.text }
+                                MonoLabel { text: (modelData.active ? "Connected" : modelData.secure ? "Secured" : "Open") + " · " + modelData.signal + "%" }
                             }
-                            Icon { visible: modelData.active; name: "check"; size: 18; color: Theme.success }
+                            Dot { visible: modelData.active; tone: "accent" }
                         }
                         Row1 {
                             visible: s.joining === modelData.ssid
@@ -146,11 +150,11 @@ Screen {
                         }
                     }
                 }
-                Row1 { visible: !s.nets.length; last: true; tappable: false; Txt { text: s.scanning ? "Searching…" : "No networks found."; color: Theme.text2 } }
+                Row1 { visible: !s.nets.length; last: true; tappable: false; DotLoader { visible: s.scanning; size: 6 } Txt { text: s.scanning ? "Searching" : "No networks found."; color: Theme.text2 } }
             }
         }
         QtObject { id: pw; property string text: "" }
-        Btn { visible: !!s.st && s.st.wifi.enabled; kind: "ghost"; text: s.scanning ? "Searching…" : "Search again"; enabled: !s.scanning; onClicked: s.scan() }
+        Btn { visible: !!s.st && s.st.wifi.enabled; kind: "ghost"; icon: "refresh"; text: s.scanning ? "Searching" : "Search again"; enabled: !s.scanning; onClicked: s.scan() }
 
         SectionHead { title: "System" }
         Card {
@@ -159,14 +163,15 @@ Screen {
             Column {
                 id: sy
                 width: parent.width
-                Row1 { tappable: false; Txt { Layout.fillWidth: true; text: "Orbit OS"; color: Theme.text2 } Txt { text: s.st && s.st.os.release ? s.st.os.release : "—"; color: Theme.text3; font.pixelSize: Theme.tSm } }
-                Row1 { last: true; tappable: false; Txt { Layout.fillWidth: true; text: "Up for"; color: Theme.text2 } Txt { text: s.uptime; color: Theme.text3; font.pixelSize: Theme.tSm } }
+                Row1 { tappable: false; Txt { Layout.fillWidth: true; text: "Orbit OS"; color: Theme.text2 } MonoLabel { text: s.st && s.st.os.release ? s.st.os.release : "—" } }
+                Row1 { last: true; tappable: false; Txt { Layout.fillWidth: true; text: "Up for"; color: Theme.text2 } MonoLabel { text: s.uptime } }
             }
         }
-        Row {
+        Flow {
+            width: parent.width
             spacing: 10
-            Btn { text: s.confirmPower === "restart" ? "Tap again to restart" : "Restart"; onClicked: s.power("restart") }
-            Btn { kind: "danger"; text: s.confirmPower === "poweroff" ? "Tap again to power off" : "Power off"; onClicked: s.power("poweroff") }
+            Btn { icon: "refresh"; text: s.confirmPower === "restart" ? "Tap again to restart" : "Restart"; onClicked: s.power("restart") }
+            Btn { kind: "danger"; icon: "stop"; text: s.confirmPower === "poweroff" ? "Tap again to power off" : "Power off"; onClicked: s.power("poweroff") }
         }
     }
 }

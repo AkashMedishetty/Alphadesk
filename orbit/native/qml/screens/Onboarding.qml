@@ -54,30 +54,32 @@ Rectangle {
             id: inner
             width: Math.min(420, ob.width - 48)
             x: (ob.width - width) / 2
-            y: 40
+            y: Math.max(40, (ob.height - implicitHeight) / 2 - 20)
             spacing: 16
-            OrbitLogo { size: 64; anchors.horizontalCenter: parent.horizontalCenter }
-            Txt { text: "Orbit"; font.pixelSize: Theme.t2xl; font.weight: Font.Bold; anchors.horizontalCenter: parent.horizontalCenter }
-            Txt { text: "Everything you’re juggling, in one calm place."; color: Theme.text2; anchors.horizontalCenter: parent.horizontalCenter }
-            Item { width: 1; height: 8 }
+            PheMark { id: mark; width: 132; anchors.horizontalCenter: parent.horizontalCenter; Component.onCompleted: play("draw-drop") ; onFinished: play("breathe", true) }
+            Item { width: 1; height: 6 }
+            MonoLabel { text: "Orbit OS · PurpleHat Events"; anchors.horizontalCenter: parent.horizontalCenter }
+            Txt { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: "Everything on the run of show, in one calm place."; font.pixelSize: Theme.tLg; font.weight: Font.Medium; font.letterSpacing: -0.4 }
+            Item { width: 1; height: 10 }
 
             Column {
                 visible: ob.mode === "choose"
                 width: parent.width
                 spacing: 12
                 Repeater {
-                    model: [{ m: "setup", icon: "spark", t: "Set up this hub", s: "First time? Create the owner account." }, { m: "pair", icon: "link", t: "Pair with code", s: "Join from a device that’s already set up." }]
+                    model: [{ m: "setup", icon: "spark", t: "Set up this hub", s: "First time? Create the owner account." }, { m: "pair", icon: "link", t: "Pair with a code", s: "Join from a device that’s already set up." }]
                     Card {
                         required property var modelData
                         width: inner.width
-                        implicitHeight: 72
+                        implicitHeight: 76
                         RowLayout {
                             anchors.fill: parent
-                            anchors.margins: 16
+                            anchors.leftMargin: 18
+                            anchors.rightMargin: 16
                             spacing: 14
-                            Icon { name: modelData.icon; size: 22; color: Theme.accent }
-                            Column { Layout.fillWidth: true; Txt { text: modelData.t; font.weight: Font.DemiBold } Txt { text: modelData.s; color: Theme.text3; font.pixelSize: Theme.tSm } }
-                            Icon { name: "chevron"; size: 18; color: Theme.text3 }
+                            Rectangle { width: 40; height: 40; radius: 20; color: Theme.strongSoft; Icon { anchors.centerIn: parent; name: modelData.icon; size: 19; color: Theme.strong } }
+                            Column { Layout.fillWidth: true; spacing: 2; Txt { text: modelData.t; font.weight: Font.Medium } Txt { width: parent.width; text: modelData.s; color: Theme.text2; font.pixelSize: Theme.tSm; lines: 1 } }
+                            Icon { name: "chevron"; size: 16; color: Theme.text3 }
                         }
                         Press { onClicked: ob.mode = modelData.m }
                     }
@@ -94,7 +96,7 @@ Rectangle {
                 Txt { visible: ob.error !== ""; width: parent.width; text: ob.error; color: Theme.urgent; font.pixelSize: Theme.tSm }
                 Btn {
                     width: parent.width; kind: "primary"
-                    text: ob.mode === "setup" ? (ob.busy ? "Setting up…" : "Create hub owner") : (ob.busy ? "Requesting…" : "Get a pairing code")
+                    text: ob.mode === "setup" ? (ob.busy ? "Setting up" : "Create the hub owner") : (ob.busy ? "Asking the hub" : "Get a pairing code")
                     enabled: !ob.busy && devName.text.trim() !== "" && (ob.mode === "pair" || (owner.text.trim() !== "" && secret.text.trim() !== ""))
                     onClicked: ob.mode === "setup" ? ob.setup() : ob.startPair()
                 }
@@ -106,9 +108,9 @@ Rectangle {
                 width: parent.width
                 spacing: 14
                 Txt { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: "A 6-digit code just appeared on your other Orbit devices (and the hub console). Enter it here."; color: Theme.text2 }
-                Input { id: code; width: parent.width; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 28; font.letterSpacing: 6; placeholderText: "000 000"; inputMethodHints: Qt.ImhDigitsOnly; maximumLength: 7 }
+                Input { id: code; width: parent.width; implicitHeight: 60; monoFont: true; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 28; font.letterSpacing: 6; placeholderText: "000 000"; inputMethodHints: Qt.ImhDigitsOnly; maximumLength: 7 }
                 Txt { visible: ob.error !== ""; width: parent.width; text: ob.error; color: Theme.urgent; font.pixelSize: Theme.tSm }
-                Btn { width: parent.width; kind: "primary"; text: ob.busy ? "Pairing…" : "Pair this device"; enabled: !ob.busy && code.text.replace(/\D/g, "").length === 6; onClicked: ob.completePair() }
+                Btn { width: parent.width; kind: "primary"; text: ob.busy ? "Pairing" : "Pair this device"; enabled: !ob.busy && code.text.replace(/\D/g, "").length === 6; onClicked: ob.completePair() }
                 Btn { width: parent.width; kind: "ghost"; text: "Start over"; onClicked: ob.mode = "pair" }
             }
         }

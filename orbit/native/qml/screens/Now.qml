@@ -31,68 +31,64 @@ Screen {
         return out;
     }
 
-    // ── hero ──
+    // ── hero: date, greeting, the time ──
     RowLayout {
         width: parent.width
+        spacing: Theme.s3
         Column {
             Layout.fillWidth: true
-            spacing: 2
-            Txt { text: T.greeting(s.nowD) + (s.name ? ", " + s.name : ""); color: Theme.text2; font.pixelSize: Theme.tMd }
-            Row {
-                spacing: 6
-                Txt { text: T.fmtClock(s.nowD); font.pixelSize: Theme.t3xl; font.weight: Font.DemiBold; font.letterSpacing: -2 }
-                Txt { text: T.fmtAmPm(s.nowD); font.pixelSize: Theme.tLg; color: Theme.text3; anchors.baseline: parent.children[0].baseline }
+            spacing: 6
+            MonoLabel { text: T.fmtLongDate(s.nowD); color: Theme.text2 }
+            Txt {
+                width: parent.width
+                text: T.greeting(s.nowD) + (s.name ? ", " + s.name : "") + "."
+                font.pixelSize: s.innerWidth < 520 ? 28 : 34; font.weight: Font.Medium; font.letterSpacing: -1.1
+                lines: 2
             }
-            Txt { text: T.fmtLongDate(s.nowD); color: Theme.text3; font.pixelSize: Theme.tBase }
         }
         Row {
             Layout.alignment: Qt.AlignTop
             spacing: 8
-            Pill { visible: Store.mockAI; text: "Demo AI"; tone: "accent" }
+            Pill { visible: Store.mockAI; text: "Demo AI" }
             ConnPill { }
         }
     }
 
-    // ── needs you ──
+    // ── what waits on you ──
     Card {
         visible: s.allClear && Store.hydrated
         width: parent.width
-        implicitHeight: 56
+        implicitHeight: 60
         Row {
             anchors.verticalCenter: parent.verticalCenter
-            x: 16
-            spacing: 10
-            Icon { name: "check"; size: 18; color: Theme.success }
-            Txt { text: "Nothing needs you right now."; color: Theme.text2 }
+            x: 20
+            spacing: 12
+            Dot { tone: "accent"; anchors.verticalCenter: parent.verticalCenter }
+            Txt { text: "Nothing needs you right now."; color: Theme.text2; anchors.verticalCenter: parent.verticalCenter }
         }
     }
     Row {
         visible: !(s.allClear && Store.hydrated)
         width: parent.width
-        spacing: 12
+        spacing: 10
         Repeater {
             model: [
-                { n: s.needs.approvals, label: s.needs.approvals === 1 ? "approval" : "approvals", icon: "approvals", href: "/approvals", tone: "warn" },
-                { n: s.needs.urgent, label: "urgent", icon: "inbox", href: "/inbox?f=urgent", tone: "urgent" },
-                { n: s.needs.due, label: "due soon", icon: "bell", href: "/reminders", tone: "accent" }
+                { n: s.needs.approvals, label: s.needs.approvals === 1 ? "Approval" : "Approvals", href: "/approvals", tone: "accent" },
+                { n: s.needs.urgent, label: "Urgent", href: "/inbox?f=urgent", tone: "urgent" },
+                { n: s.needs.due, label: "Due soon", href: "/reminders", tone: "accent" }
             ]
-            Rectangle {
+            Card {
                 required property var modelData
-                width: (s.innerWidth - 24) / 3
-                height: 92
-                radius: Theme.r
-                color: modelData.n ? Theme.toneSoft(modelData.tone) : Theme.surface
-                border.width: 1
-                border.color: modelData.n ? "transparent" : Theme.line
+                width: (s.innerWidth - 20) / 3
+                height: 88
                 Column {
-                    x: 16
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 4
-                    Txt { text: modelData.n; font.pixelSize: Theme.t2xl; font.weight: Font.DemiBold; color: modelData.n ? Theme.tone(modelData.tone) : Theme.text3 }
+                    x: 18; y: 15
+                    spacing: 5
+                    Txt { text: modelData.n; font.pixelSize: 30; font.weight: Font.Medium; font.letterSpacing: -1; color: modelData.n ? Theme.text : Theme.text3 }
                     Row {
                         spacing: 6
-                        Icon { name: modelData.icon; size: 15; color: modelData.n ? Theme.tone(modelData.tone) : Theme.text3; anchors.verticalCenter: parent.verticalCenter }
-                        Txt { text: modelData.label; font.pixelSize: Theme.tSm; color: modelData.n ? Theme.text2 : Theme.text3 }
+                        Dot { visible: modelData.n > 0; tone: modelData.tone; size: 6; anchors.verticalCenter: parent.verticalCenter }
+                        MonoLabel { text: modelData.label }
                     }
                 }
                 Press { onClicked: Store.go(modelData.href) }
@@ -100,56 +96,77 @@ Screen {
         }
     }
 
-    // ── live event ──
+    // ── live event: now, next, the cue as a monoline with the dot at how far through it is ──
     Card {
         visible: !!s.liveEvent
         width: parent.width
-        border.color: Qt.rgba(Theme.success.r, Theme.success.g, Theme.success.b, 0.35)
-        implicitHeight: le.implicitHeight + 36
+        implicitHeight: le.implicitHeight + 40
+        readonly property var cur: s.liveFocus ? s.liveFocus.current : null
+        readonly property real frac: cur && cur.durationMin ? Math.max(0, Math.min(1, (Store.now - D.runAt(cur)) / (cur.durationMin * 60000))) : 0
         Column {
             id: le
-            x: 18; y: 18
-            width: parent.width - 36
+            x: 20; y: 20
+            width: parent.width - 40
             spacing: 14
-            Row {
-                spacing: 10
-                Pill { text: "Live"; tone: "success"; dot: true; pulse: true }
-                Txt { text: s.liveEvent ? s.liveEvent.title : ""; font.weight: Font.DemiBold; font.pixelSize: Theme.tMd; lines: 1; width: le.width - 80
-                      MouseArea { anchors.fill: parent; onClicked: Store.go("/events/" + s.liveEvent.id) } }
-            }
-            Row {
+            RowLayout {
                 width: parent.width
-                spacing: 16
+                spacing: 10
+                Pill { text: "Live"; tone: "accent"; dot: true; pulse: true }
+                Txt {
+                    Layout.fillWidth: true
+                    text: s.liveEvent ? s.liveEvent.title : ""
+                    font.weight: Font.Medium; font.pixelSize: Theme.tMd; lines: 1
+                    MouseArea { anchors.fill: parent; onClicked: Store.go("/events/" + s.liveEvent.id) }
+                }
+            }
+            Grid {
+                width: parent.width
+                columns: width >= 420 ? 2 : 1
+                columnSpacing: 20
+                rowSpacing: 12
                 Column {
-                    width: (parent.width - 16) / 2
-                    spacing: 2
-                    Txt { text: "NOW"; color: Theme.text3; font.pixelSize: Theme.tXs; font.weight: Font.DemiBold; font.letterSpacing: 1 }
-                    Txt { width: parent.width; text: s.liveFocus && s.liveFocus.current ? s.liveFocus.current.title : "—"; lines: 2; font.weight: Font.DemiBold }
+                    width: (parent.width - (parent.columns - 1) * 20) / parent.columns
+                    spacing: 4
+                    MonoLabel { text: "Now"; color: Theme.accent }
+                    Txt { width: parent.width; text: s.liveFocus && s.liveFocus.current ? s.liveFocus.current.title : "Waiting to start"; lines: 2; font.weight: Font.Medium }
                 }
                 Column {
-                    width: (parent.width - 16) / 2
-                    spacing: 2
-                    Txt { text: "NEXT" + (s.liveFocus && s.liveFocus.next ? " · " + T.relative(D.runAt(s.liveFocus.next), Store.now) : ""); color: Theme.text3; font.pixelSize: Theme.tXs; font.weight: Font.DemiBold; font.letterSpacing: 1 }
-                    Txt { width: parent.width; text: s.liveFocus && s.liveFocus.next ? s.liveFocus.next.title : "Nothing scheduled"; lines: 2; font.weight: Font.DemiBold }
+                    width: (parent.width - (parent.columns - 1) * 20) / parent.columns
+                    spacing: 4
+                    MonoLabel { text: "Next" + (s.liveFocus && s.liveFocus.next ? " · " + T.relative(D.runAt(s.liveFocus.next), Store.now) : "") }
+                    Txt { width: parent.width; text: s.liveFocus && s.liveFocus.next ? s.liveFocus.next.title : "Nothing scheduled"; lines: 2; color: Theme.text2 }
                 }
+            }
+            Item {
+                visible: !!parent.parent.cur && parent.parent.cur.durationMin > 0
+                width: parent.width
+                height: 12
+                readonly property real frac: parent.parent.frac
+                Rectangle { y: 4; width: parent.width; height: 4; radius: 2; color: Theme.surface3 }
+                Rectangle { y: 4; width: Math.max(4, parent.width * parent.frac); height: 4; radius: 2; color: Theme.strong }
+                Rectangle { x: Math.max(0, parent.width * parent.frac - 6); y: 0; width: 12; height: 12; radius: 6; color: Theme.accent }
             }
             Row {
                 visible: !!s.liveEvent && s.liveEvent.issues.length > 0
-                spacing: 8
-                Icon { name: "alert"; size: 15; color: Theme.warn }
-                Txt { text: s.liveEvent && s.liveEvent.issues.length ? s.liveEvent.issues[0] : ""; color: Theme.warn; font.pixelSize: Theme.tSm }
+                width: parent.width
+                spacing: 10
+                Dot { tone: "warn"; anchors.verticalCenter: parent.verticalCenter }
+                Txt { width: parent.width - 20; text: s.liveEvent && s.liveEvent.issues.length ? s.liveEvent.issues[0] : ""; color: Theme.warn; font.pixelSize: Theme.tSm + 1; lines: 2 }
             }
-            Btn { width: parent.width; kind: "primary"; icon: "play"; iconSize: 16; text: "Day-of mode"; onClicked: Store.go("/events/" + s.liveEvent.id + "/live") }
+            Btn { width: parent.width; kind: "primary"; icon: "play"; iconSize: 16; text: "Open day-of mode"; onClicked: Store.go("/events/" + s.liveEvent.id + "/live") }
         }
     }
 
     // ── today + side column ──
-    Row {
+    Grid {
+        id: cols
         width: parent.width
-        spacing: 24
         readonly property bool twoCol: s.innerWidth >= 760
+        columns: twoCol ? 2 : 1
+        columnSpacing: 24
+        rowSpacing: 24
         Column {
-            width: parent.twoCol ? (parent.width - 24) * 0.56 : parent.width
+            width: cols.twoCol ? (cols.width - 24) * 0.56 : cols.width
             spacing: 12
             SectionHead { title: "Today"; extra: s.timeline.filter(function (t) { return !t.done; }).length + " open" }
             Card {
@@ -174,7 +191,7 @@ Screen {
             Empty { visible: !s.timeline.length && Store.hydrated; icon: "events"; text: "A clear day. Ask Orbit to plan something." }
         }
         Column {
-            width: parent.twoCol ? (parent.width - 24) * 0.44 : parent.width
+            width: cols.twoCol ? (cols.width - 24) * 0.44 : cols.width
             spacing: 24
             Column {
                 visible: s.agents.length > 0
@@ -201,23 +218,25 @@ Screen {
                                 required property int index
                                 last: index === s.week.length - 1
                                 onClicked: Store.go("/events/" + modelData.id)
-                                Rectangle {
+                                Column {
                                     readonly property bool today: T.dayKey(modelData.startsAt) === T.dayKey(s.nowD)
-                                    width: 44; height: 44; radius: 10
-                                    color: today ? Theme.accentSoft : Theme.surface2
-                                    Column {
-                                        anchors.centerIn: parent
-                                        Txt { text: T.fmtWeekday(modelData.startsAt).toUpperCase(); font.pixelSize: 10; font.weight: Font.DemiBold; color: parent.parent.today ? Theme.accent : Theme.text3; anchors.horizontalCenter: parent.horizontalCenter }
-                                        Txt { text: T.fmtDayNum(modelData.startsAt); font.pixelSize: Theme.tMd; font.weight: Font.DemiBold; color: parent.parent.today ? Theme.accent : Theme.text; anchors.horizontalCenter: parent.horizontalCenter }
-                                    }
+                                    Layout.preferredWidth: 40
+                                    spacing: 1
+                                    MonoLabel { text: T.fmtWeekday(modelData.startsAt); color: parent.today ? Theme.accent : Theme.text3; anchors.horizontalCenter: parent.horizontalCenter }
+                                    Txt { text: T.fmtDayNum(modelData.startsAt); font.pixelSize: Theme.tLg; font.weight: Font.Medium; color: parent.today ? Theme.accent : Theme.text; anchors.horizontalCenter: parent.horizontalCenter }
                                 }
                                 Column {
                                     Layout.fillWidth: true
-                                    spacing: 2
+                                    spacing: 3
                                     Txt { width: parent.width; text: modelData.title; lines: 1; font.weight: Font.Medium }
-                                    Txt { width: parent.width; text: T.fmtTime(modelData.startsAt) + (modelData.venue ? " · " + modelData.venue : ""); lines: 1; color: Theme.text2; font.pixelSize: Theme.tSm }
+                                    Row {
+                                        width: parent.width
+                                        spacing: 8
+                                        MonoLabel { id: wkT; text: T.fmtTime(modelData.startsAt); anchors.verticalCenter: parent.verticalCenter }
+                                        Txt { width: parent.width - wkT.width - 8; text: modelData.venue || ""; lines: 1; color: Theme.text2; font.pixelSize: Theme.tSm; anchors.verticalCenter: parent.verticalCenter }
+                                    }
                                 }
-                                Pill { visible: modelData.issues.length > 0; tone: "warn"; icon: "alert"; text: String(modelData.issues.length) }
+                                Pill { visible: modelData.issues.length > 0; tone: "warn"; dot: true; text: String(modelData.issues.length) }
                             }
                         }
                     }
@@ -230,24 +249,25 @@ Screen {
     Component {
         id: earlierC
         Item {
-            height: 40
+            height: 42
             Row {
-                x: 16
+                x: 18
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 6
-                Txt { text: s.showEarlier ? "Hide earlier" : s.hiddenCount + " earlier today"; color: Theme.text3; font.pixelSize: Theme.tXs; font.weight: Font.DemiBold }
-                Icon { name: "down"; size: 14; color: Theme.text3; rotation: s.showEarlier ? 180 : 0; anchors.verticalCenter: parent.verticalCenter }
+                spacing: 8
+                MonoLabel { text: s.showEarlier ? "Hide earlier" : s.hiddenCount + " earlier today"; anchors.verticalCenter: parent.verticalCenter }
+                Icon { name: "down"; size: 13; color: Theme.text3; rotation: s.showEarlier ? 180 : 0; anchors.verticalCenter: parent.verticalCenter }
             }
             MouseArea { anchors.fill: parent; onClicked: s.showEarlier = !s.showEarlier }
         }
     }
+    // the now line: the spark dot on a blue hairline
     Component {
         id: nowC
         Item {
-            height: 22
-            Rectangle { x: 82; width: 9; height: 9; radius: 4.5; color: Theme.urgent; anchors.verticalCenter: parent.verticalCenter }
-            Rectangle { x: 90; width: parent.width - 106; height: 1.5; color: Theme.urgent; anchors.verticalCenter: parent.verticalCenter; opacity: 0.7 }
-            Txt { x: 16; text: T.fmtTime(s.nowD); color: Theme.urgent; font.pixelSize: Theme.tXs; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter }
+            height: 24
+            MonoLabel { x: 18; text: T.fmtTime(s.nowD); color: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
+            Rectangle { x: 86; width: 10; height: 10; radius: 5; color: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
+            Rectangle { x: 96; width: parent.width - 114; height: 1; color: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
         }
     }
     Component {
@@ -255,52 +275,48 @@ Screen {
         Item {
             readonly property var it: parent ? parent.row.item : null
             readonly property bool past: parent ? parent.row.past : false
-            height: Math.max(54, body.implicitHeight + 16)
-            opacity: it && it.done ? 0.55 : past ? 0.8 : 1
-            Txt { x: 16; y: 15; width: 62; text: it ? T.fmtTime(it.at) : ""; color: Theme.text3; font.pixelSize: Theme.tXs }
+            readonly property bool narrowRow: width < 400
+            height: Math.max(56, body.implicitHeight + 20)
+            opacity: it && it.done ? 0.5 : past ? 0.75 : 1
+            MonoLabel { x: 18; y: 19; width: 64; text: it ? T.fmtTime(it.at) : ""; color: Theme.text2 }
             Rectangle {
-                x: 82; y: 19; width: 9; height: 9; radius: 4.5
-                color: !it ? Theme.text3 : it.kind === "event" ? Theme.accent : it.kind === "reminder" ? Theme.warn : Theme.text3
-                border.width: it && it.done ? 0 : 0
+                x: 88; y: 21; width: 7; height: 7; radius: 3.5
+                color: !it ? Theme.text3 : it.kind === "event" ? Theme.accent : it.kind === "reminder" ? Theme.warn : Theme.strong
             }
             Column {
                 id: body
-                x: 104
-                y: 12
-                width: parent.width - 104 - 16 - 80
-                spacing: 2
+                x: 108
+                y: 14
+                width: parent.width - 108 - 16 - (parent.narrowRow ? 36 : 84)
+                spacing: 3
                 Row {
                     spacing: 6
                     width: parent.width
-                    Dot { visible: !!(it && it.live); tone: "live"; pulse: true; anchors.verticalCenter: parent.verticalCenter }
+                    Dot { visible: !!(it && it.live); tone: "accent"; pulse: true; anchors.verticalCenter: parent.verticalCenter }
                     Txt { width: parent.width - (it && it.live ? 14 : 0); text: it ? it.title : ""; lines: 1; font.weight: Font.Medium; font.strikeout: !!(it && it.done) }
                 }
                 Row {
                     visible: !!(it && (it.sub || it.delayedMin))
-                    spacing: 6
-                    Txt { visible: !!(it && it.delayedMin); text: it ? "+" + it.delayedMin + " min" : ""; color: Theme.warn; font.pixelSize: Theme.tXs; font.weight: Font.DemiBold }
-                    Txt { text: it ? (it.sub || "") : ""; width: body.width - 60; lines: 1; color: Theme.text2; font.pixelSize: Theme.tXs }
+                    spacing: 8
+                    MonoLabel { visible: !!(it && it.delayedMin); text: it ? "+" + it.delayedMin + " min" : ""; color: Theme.warn; anchors.verticalCenter: parent.verticalCenter }
+                    Txt { text: it ? (it.sub || "") : ""; width: body.width - (it && it.delayedMin ? 70 : 0); lines: 1; color: Theme.text2; font.pixelSize: Theme.tXs + 1; anchors.verticalCenter: parent.verticalCenter }
                 }
             }
             MouseArea { x: 0; width: parent.width - 70; height: parent.height; onClicked: Store.go(it.href) }
             Check {
                 visible: !!(it && it.kind === "reminder")
                 anchors.right: parent.right
-                anchors.rightMargin: 16
+                anchors.rightMargin: 18
                 anchors.verticalCenter: parent.verticalCenter
                 on: !!(it && it.done)
                 onClicked: { var r = Store.reminders_[it.id]; if (r) Store.toggleReminder(r); }
             }
-            Txt {
-                visible: !!(it && it.kind !== "reminder")
+            MonoLabel {
+                visible: !!(it && it.kind !== "reminder") && !parent.narrowRow
                 anchors.right: parent.right
-                anchors.rightMargin: 16
+                anchors.rightMargin: 18
                 anchors.verticalCenter: parent.verticalCenter
-                text: it && it.kind === "event" ? "EVENT" : "RUN-SHEET"
-                color: Theme.text3
-                font.pixelSize: 10
-                font.weight: Font.DemiBold
-                font.letterSpacing: 0.6
+                text: it && it.kind === "event" ? "Event" : "Cue"
             }
         }
     }
