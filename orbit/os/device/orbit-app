@@ -6,7 +6,6 @@ set -eu
 COMMON="--ozone-platform=wayland \
 --user-data-dir=/home/orbit/.config/orbit-chromium --load-extension=/opt/orbit/whatsapp-panel \
 --force-device-scale-factor=2 --touch-events=enabled --overscroll-history-navigation=0 \
---ignore-gpu-blocklist --enable-gpu-rasterization \
 --no-first-run --noerrdialogs --disable-session-crashed-bubble --disable-infobars \
 --disable-features=Translate,TranslateUI,MediaRouter,OptimizationHints \
 --disable-component-update --disable-background-networking --password-store=basic"
