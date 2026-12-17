@@ -1,18 +1,19 @@
 {
   "manifest_version": 3,
   "name": "Orbit OS",
-  "version": "1.1",
-  "description": "Orbit OS on-screen keyboard (Orbit client and WhatsApp panel) and the WhatsApp panel's back-to-Orbit button. It does not read or change chats.",
+  "version": "1.2",
+  "description": "Orbit OS on-screen keyboard and the back-to-Orbit button for Orbit OS web windows (WhatsApp, badge kiosk, browser tabs). It does not read or change page content.",
   "background": { "service_worker": "background.js" },
   "content_scripts": [
     {
-      "matches": ["http://127.0.0.1:8787/*", "https://web.whatsapp.com/*"],
+      "matches": ["http://*/*", "https://*/*"],
       "js": ["osk.js"],
       "run_at": "document_idle",
       "all_frames": false
     },
     {
-      "matches": ["https://web.whatsapp.com/*"],
+      "matches": ["http://*/*", "https://*/*"],
+      "exclude_matches": ["http://127.0.0.1:8787/*", "http://localhost:8787/*"],
       "js": ["back.js"],
       "run_at": "document_idle"
     }

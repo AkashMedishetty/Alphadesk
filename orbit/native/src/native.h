@@ -7,6 +7,7 @@
 #include <QtQml/qqmlregistration.h>
 
 class QQuickWindow;
+class QLocalServer;
 
 class Native : public QObject {
     Q_OBJECT
@@ -47,8 +48,13 @@ public:
     Q_INVOKABLE QVariantList manifests(const QString &kind) const;
     double lastInput() const { return m_lastInput; }
 
+    /** Socket for `orbit --send <command>` (hardware keys bound in sway). */
+    static QString socketPath();
+
 signals:
     void lastInputChanged();
+    /** A command from `orbit --send`: power, volup, voldown, home, assistant. */
+    void command(const QString &name);
 
 protected:
     bool eventFilter(QObject *obj, QEvent *ev) override;
@@ -57,4 +63,5 @@ private:
     QString path(const QString &key) const;
     QString m_dir;
     double m_lastInput = 0;
+    QLocalServer *m_server = nullptr;
 };

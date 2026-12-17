@@ -21,6 +21,7 @@ const CLIENT_ORIGINS = new Set(['http://127.0.0.1:8787', 'http://localhost:8787'
 const WHATSAPP_ORIGIN = 'https://web.whatsapp.com';
 const XDG = process.env.ORBIT_XDG || '/run/orbit-xdg';
 const HUB_LOG = process.env.ORBIT_HUB_LOG || '/var/log/orbit/hub.log';
+const AI_KEY_FILE = '/var/lib/orbit-os/anthropic-key';
 const BACKLIGHT_DIR = '/sys/class/backlight';
 const BATTERY_DIR = '/sys/class/power_supply/qcom-battery';
 const CHARGER_DIR = '/sys/class/power_supply/qcom-smbchg-usb';
@@ -149,6 +150,23 @@ async function lastPairCode() {
 	return null;
 }
 
+/** Web windows (browser tabs, web apps, badge kiosk, WhatsApp): every view that is not the shell. */
+async function webWindows() {
+	const r = await swaymsg('-t', 'get_tree');
+	if (!r.ok) return [];
+	const out = [];
+	const walk = (n) => {
+		if (n.type === 'con' && n.pid && n.app_id !== 'orbit' && (n.name || n.app_id)) out.push({ id: n.id, title: String(n.name || n.app_id || ''), appId: n.app_id || null, focused: !!n.focused });
+		for (const c of [...(n.nodes || []), ...(n.floating_nodes || [])]) walk(c);
+	};
+	try {
+		walk(JSON.parse(r.stdout));
+	} catch {
+		/* unreadable tree */
+	}
+	return out;
+}
+
 /** A custom web app (Orbit OS app manifest kind "web") in its own Chromium window on workspace 3. */
 async function showWeb(url) {
 	let u;
@@ -217,6 +235,12 @@ const server = http.createServer(async (req, res) => {
 			return send(res, 200, { code: await lastPairCode() }, origin);
 		}
 
+		if (req.method === 'GET' && url.pathname === '/assistant/key') {
+			if (origin) return send(res, 403, { error: 'not allowed' }, origin);
+			return send(res, 200, { set: Boolean(await readTrim(AI_KEY_FILE)) }, origin);
+		}
+		if (req.method === 'GET' && url.pathname === '/apps/windows') return send(res, 200, { windows: await webWindows() }, origin);
+
 		if (req.method !== 'POST') return send(res, 404, { error: 'not found' }, origin);
 		const body = await readJson(req);
 		switch (url.pathname) {
@@ -248,6 +272,35 @@ const server = http.createServer(async (req, res) => {
 				const app = fromWhatsApp ? 'orbit' : String(body.app || '');
 				const r = await showApp(app);
 				return send(res, r.ok ? 200 : 500, { ok: r.ok, error: r.ok ? undefined : r.stderr.trim() }, origin);
+			}
+			case '/assistant/key': {
+				// The Claude API key for the hub on this tablet, typed on the tablet itself (native shell only).
+				if (origin) return send(res, 403, { error: 'not allowed' }, origin);
+				const key = String(body.key ?? '').trim();
+				if (key && !/^sk-ant-[A-Za-z0-9_-]{20,200}$/.test(key)) return send(res, 400, { error: 'That does not look like an Anthropic API key' }, origin);
+				await writeFile(AI_KEY_FILE, key ? key + '\n' : '', { mode: 0o600 });
+				const r = await run('rc-service', ['orbit-hub', 'restart']);
+				return send(res, r.ok ? 200 : 500, { ok: r.ok, set: Boolean(key) }, origin);
+			}
+			case '/apps/focus':
+			case '/apps/close': {
+				const id = Number(body.id);
+				if (!Number.isInteger(id) || !(await webWindows()).some((w) => w.id === id)) return send(res, 404, { error: 'no such window' }, origin);
+				const r = await swaymsg(`[con_id=${id}]`, url.pathname === '/apps/focus' ? 'focus' : 'kill');
+				return send(res, r.ok ? 200 : 500, { ok: r.ok }, origin);
+			}
+			case '/screen': {
+				// panel power (the shell shows its lock screen first)
+				const r = await swaymsg('output', '*', 'power', body.on === false ? 'off' : 'on');
+				if (body.on !== false) await swaymsg('workspace', 'number', '1');
+				return send(res, r.ok ? 200 : 500, { ok: r.ok }, origin);
+			}
+			case '/volume': {
+				const pct = Math.max(0, Math.min(100, Math.round(Number(body.percent))));
+				if (!Number.isFinite(pct)) return send(res, 400, { error: 'percent required' }, origin);
+				// ALSA master (no-op until the sound card is up)
+				const r = await run('amixer', ['-q', 'sset', 'Master', `${pct}%`]);
+				return send(res, 200, { ok: r.ok, percent: pct }, origin);
 			}
 			case '/apps/web': {
 				const r = await showWeb(String(body.url || ''));

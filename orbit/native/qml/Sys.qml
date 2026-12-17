@@ -65,7 +65,7 @@ QtObject {
         running = r;
         app = id;
     }
-    function home() { shade = false; switcher = false; app = ""; }
+    function home() { shade = false; switcher = false; assistant = false; app = ""; }
     function close(id) {
         running = running.filter(function (x) { return x !== id; });
         var t = Object.assign({}, thumbs); delete t[id]; thumbs = t;
@@ -126,6 +126,63 @@ QtObject {
         Store.toast("info", s.name + " scene");
     }
     function wake() { night = false; setScene("work"); }
+
+    // ─────────────── screen + hardware keys ───────────────
+    property bool screenOff: false
+    property int volume: Number(Native.load("volume") || 70)
+    property double volumeShownAt: 0
+    function setScreen(on) {
+        screenOff = !on;
+        Store.device("POST", "/screen", { on: on }).then(null, function () {});
+    }
+    function hardKey(cmd) {
+        switch (cmd) {
+        case "power":
+            if (screenOff) { setScreen(true); Store.showApp("orbit"); }
+            else { lock(); setScreen(false); }
+            break;
+        case "volup": case "voldown":
+            if (screenOff) { setScreen(true); Store.showApp("orbit"); break; }
+            volume = Math.max(0, Math.min(100, volume + (cmd === "volup" ? 6 : -6)));
+            Native.save("volume", String(volume));
+            volumeShownAt = Date.now();
+            Store.device("POST", "/volume", { percent: volume }).then(null, function () {});
+            break;
+        case "home":
+            Store.showApp("orbit");
+            if (screenOff) setScreen(true);
+            break;
+        case "assistant":
+            Store.showApp("orbit");
+            if (screenOff) setScreen(true);
+            assistant = true;
+            break;
+        }
+    }
+    property bool assistant: false
+
+    // A system timer (Jarvis "timer 10 minutes", Clock app): alerts wherever you are.
+    property double timerEnd: 0
+    function startTimer(seconds) { timerEnd = Date.now() + seconds * 1000; }
+    property var _timer: Timer {
+        interval: 500
+        repeat: true
+        running: sys.timerEnd > 0
+        onTriggered: if (Date.now() >= sys.timerEnd) { sys.timerEnd = 0; if (sys.screenOff) sys.setScreen(true); Store.toast("urgent", "⏰ Timer done", undefined, 0); }
+    }
+    property var _keys: Connections {
+        target: Native
+        function onCommand(name) { sys.hardKey(name); }
+        // A touch on a dark screen (the shell still gets it) wakes it to the lock screen.
+        function onLastInputChanged() { if (sys.screenOff) sys.setScreen(true); }
+    }
+    // Locked and untouched for a minute: screen off (not in room / front desk / day-of / night clock).
+    property var _dim: Timer {
+        interval: 20000
+        repeat: true
+        running: sys.locked && !sys.screenOff && !sys.night && !sys.sceneInfo.kiosk && sys.scene !== "dayof"
+        onTriggered: if (Date.now() - Native.lastInput > 60000) sys.setScreen(false)
+    }
 
     // ─────────────── the tablet (orbit-device) ───────────────
     property var status: null

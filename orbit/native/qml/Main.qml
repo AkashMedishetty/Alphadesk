@@ -101,6 +101,9 @@ Window {
         }
 
         Toasts { anchors.fill: parent; z: 60 }
+        VolumeOsd { z: 99; anchors.right: parent.right; anchors.rightMargin: 18; anchors.verticalCenter: parent.verticalCenter }
+        // Screen off: black (the panel itself is powered down by orbit-device)
+        Rectangle { anchors.fill: parent; z: 120; color: "black"; visible: Sys.screenOff }
 
         Shade { anchors.fill: parent; z: 70; visible: Sys.shade || panelMoving; property bool panelMoving: false }
         Switcher { anchors.fill: parent; z: 70; visible: Sys.switcher }
@@ -137,6 +140,7 @@ Window {
         }
 
         NightClock { anchors.fill: parent; z: 90; visible: Sys.night && !Sys.locked }
+        Loader { anchors.fill: parent; z: 97; active: Sys.assistant; sourceComponent: Component { Jarvis { } } }
         LockScreen { anchors.fill: parent; z: 95; visible: Sys.locked && !win.firstRun }
         Loader {
             anchors.fill: parent
@@ -170,6 +174,12 @@ Window {
         function onTokenChanged() { if (Store.token) { Sys.unlock(); Sys.open("work"); } }
     }
 
+    function findJarvis(it) {
+        if (!it) return null;
+        if (it.hasOwnProperty("briefing")) return it;
+        for (var i = 0; i < it.children.length; i++) { var r = findJarvis(it.children[i]); if (r) return r; }
+        return null;
+    }
     function findField(it) {
         if (!it || !it.visible) return null;
         if (it.hasOwnProperty("cursorPosition") && !it.readOnly) return it;
@@ -196,6 +206,9 @@ Window {
             else if (r.indexOf("!scene:") === 0) Sys.setScene(r.slice(7));
             else if (r === "!home") Sys.home();
             else if (r === "!lock") Sys.lock();
+            else if (r.indexOf("!key:") === 0) Sys.hardKey(r.slice(5));
+            else if (r === "!jarvis") Sys.assistant = true;
+            else if (r.indexOf("!say:") === 0) { var j = findJarvis(root); if (j) j.ask(r.slice(5)); }
             else if (r === "!unlock") Sys.unlock();
             else if (r === "!shade") Sys.shade = true;
             else if (r.indexOf("!typ:") === 0) Native.commitText(r.slice(5));

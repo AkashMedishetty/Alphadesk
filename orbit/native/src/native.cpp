@@ -15,6 +15,8 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QKeyEvent>
+#include <QLocalServer>
+#include <QLocalSocket>
 
 Native::Native(QObject *parent) : QObject(parent) {
     m_dir = qEnvironmentVariable("ORBIT_STATE_DIR");
@@ -22,6 +24,30 @@ Native::Native(QObject *parent) : QObject(parent) {
     QDir().mkpath(m_dir);
     m_lastInput = QDateTime::currentMSecsSinceEpoch();
     if (QCoreApplication::instance()) QCoreApplication::instance()->installEventFilter(this);
+
+    m_server = new QLocalServer(this);
+    m_server->setSocketOptions(QLocalServer::UserAccessOption);
+    QLocalServer::removeServer(socketPath());
+    if (m_server->listen(socketPath())) {
+        connect(m_server, &QLocalServer::newConnection, this, [this] {
+            while (QLocalSocket *s = m_server->nextPendingConnection()) {
+                connect(s, &QLocalSocket::readyRead, this, [this, s] {
+                    while (s->canReadLine()) {
+                        const QString cmd = QString::fromUtf8(s->readLine()).trimmed();
+                        static const QRegularExpression ok(QStringLiteral("^[a-z]{1,20}$"));
+                        if (ok.match(cmd).hasMatch()) emit command(cmd);
+                    }
+                });
+                connect(s, &QLocalSocket::disconnected, s, &QObject::deleteLater);
+            }
+        });
+    }
+}
+
+QString Native::socketPath() {
+    QString dir = qEnvironmentVariable("XDG_RUNTIME_DIR");
+    if (dir.isEmpty()) dir = QDir::tempPath();
+    return dir + QStringLiteral("/orbit-shell.sock");
 }
 
 bool Native::eventFilter(QObject *obj, QEvent *ev) {

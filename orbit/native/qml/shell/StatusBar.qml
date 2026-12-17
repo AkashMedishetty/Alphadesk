@@ -39,6 +39,13 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         spacing: 10
         Txt { visible: Store.conn !== "live" && !!Store.token; text: Store.conn === "offline" ? "Hub offline" : "Connecting…"; color: Theme.warn; font.pixelSize: 12 }
+        Rectangle {
+            width: 26; height: 20; radius: 10
+            color: Qt.rgba(127 / 255, 216 / 255, 1, 0.16)
+            anchors.verticalCenter: parent.verticalCenter
+            Rectangle { anchors.centerIn: parent; width: 8; height: 8; radius: 4; color: "#7fd8ff" }
+            MouseArea { anchors.fill: parent; anchors.margins: -8; onClicked: Sys.assistant = true; z: 2 }
+        }
         WifiGlyph { visible: Sys.wifiOn; strength: Sys.signal; color: sb.fg; anchors.verticalCenter: parent.verticalCenter }
         BatteryGlyph { visible: Sys.battery >= 0; percent: Sys.battery; charging: Sys.charging; color: sb.fg; anchors.verticalCenter: parent.verticalCenter }
     }

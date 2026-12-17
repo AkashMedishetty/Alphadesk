@@ -1,5 +1,6 @@
-// A floating "◀ Orbit" button on WhatsApp Web (Orbit OS panel). It only switches screens:
-// nothing here reads, sends or changes chats.
+// A floating "◀ Orbit" button on every Orbit OS web window (WhatsApp, badge kiosk, browser tabs).
+// It only switches screens:
+// nothing here reads or changes the page.
 (() => {
   if (document.getElementById('orbit-back')) return;
   const b = document.createElement('button');

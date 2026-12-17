@@ -93,6 +93,16 @@ Item {
                 }
             }
         }
+        // Jarvis from the lock screen (approvals still need an unlock)
+        Item {
+            anchors.left: parent.left
+            anchors.bottom: parent.bottom
+            anchors.margins: 22
+            width: 64; height: 64
+            z: 3
+            ArcReactor { size: 64; anchors.centerIn: parent }
+            MouseArea { anchors.fill: parent; onClicked: Sys.assistant = true }
+        }
         Column {
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom

@@ -42,6 +42,25 @@ Item {
             }
             Txt { text: T.fmtLongDate(home.nowD); color: "#9aa3b2"; font.pixelSize: Theme.tBase }
         }
+        // Jarvis
+        Glass {
+            width: parent.width
+            height: 58
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 10
+                anchors.rightMargin: 16
+                spacing: 10
+                ArcReactor { size: 40 }
+                Column {
+                    Layout.fillWidth: true
+                    Txt { text: "Jarvis"; color: "#bfe9ff"; font.weight: Font.DemiBold }
+                    Txt { text: "Ask, brief me, or tell me what to do"; color: "#8aa3b3"; font.pixelSize: Theme.tXs }
+                }
+                Icon { name: "chevron"; size: 18; color: "#8aa3b3" }
+            }
+            MouseArea { anchors.fill: parent; onClicked: Sys.assistant = true }
+        }
         // Needs you
         Glass {
             width: parent.width

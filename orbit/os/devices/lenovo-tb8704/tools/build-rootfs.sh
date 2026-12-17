@@ -223,6 +223,11 @@ start_pre() {
 	fi
 	ORBIT_SETUP_SECRET="$(cat /var/lib/orbit-os/setup-secret)"
 	export ORBIT_SETUP_SECRET
+	# Claude for Jarvis / Orbit: the key is entered on the tablet (Settings → Assistant), never baked in
+	if [ -s /var/lib/orbit-os/anthropic-key ]; then
+		ANTHROPIC_API_KEY="$(cat /var/lib/orbit-os/anthropic-key)"
+		export ANTHROPIC_API_KEY
+	fi
 }
 EOF
 chmod 755 $ROOT/etc/init.d/orbit-hub
