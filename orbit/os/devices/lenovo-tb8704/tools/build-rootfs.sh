@@ -188,15 +188,17 @@ rm -rf $ROOT/var/cache/apk/*
 echo "[inside] rootfs size: $(du -sh $ROOT | cut -f1)"
 
 # ---- disk image: MBR + one ext4 partition (grows on first boot) ----
-# built straight on $OUT (the Kingston): the Mac's internal disk is too full for it
-IMG=/out/orbit-os-tb8704.img
-rm -f $IMG $IMG.gz
+# sparse image inside the container (only the used blocks take space, ~1.4 GB); sfdisk
+# cannot open files on the Docker-shared Kingston volume, so only the .gz goes to $OUT
+IMG=/tmp/orbit-os-tb8704.img
+OUTGZ=/out/orbit-os-tb8704.img.gz
+rm -f $IMG $OUTGZ /out/orbit-os-tb8704.img
 truncate -s $(( IMAGE_MB + 1 ))M $IMG
 printf 'label: dos\nlabel-id: 0x0b17a704\nstart=2048, type=83\n' | sfdisk -q $IMG
 mkfs.ext4 -q -F -L orbitroot -E offset=1048576 -d $ROOT $IMG "${IMAGE_MB}M"
-gzip -1 -c $IMG > $IMG.gz
+gzip -1 -c $IMG > $OUTGZ
 rm -f $IMG
-sha256sum $IMG.gz | sed 's#/out/##' > $IMG.gz.sha256
+(cd /out && sha256sum orbit-os-tb8704.img.gz > orbit-os-tb8704.img.gz.sha256)
 ls -la /out
 INSIDE
 
