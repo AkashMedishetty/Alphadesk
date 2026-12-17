@@ -1,12 +1,13 @@
 import QtQuick
 import Orbit
 
-// The left navigation rail (client/src/components/Nav.svelte, ≥600 px layout).
+// Work-app navigation. Wide: a slim rail on the warm ground with the PhE mark on top.
+// Narrow (`horizontal`): a bottom tab bar with five stops; the rest live under More.
 Rectangle {
     id: rail
-    width: 76
-    color: Theme.bg2
-    readonly property var items: [
+    property bool horizontal: false
+    color: Theme.bg
+    readonly property var allItems: [
         { path: "/", section: "", label: "Now", icon: "now", badge: "" },
         { path: "/approvals", section: "approvals", label: "Approvals", icon: "approvals", badge: "approvals" },
         { path: "/inbox", section: "inbox", label: "Inbox", icon: "inbox", badge: "inbox" },
@@ -14,10 +15,16 @@ Rectangle {
         { path: "/sessions", section: "sessions", label: "Agents", icon: "sessions", badge: "sessions" },
         { path: "/reminders", section: "reminders", label: "Reminders", icon: "reminders", badge: "reminders" },
         { path: "/devices", section: "devices", label: "Devices", icon: "devices", badge: "" }
-    ].concat(Native.orbitOS ? [{ path: "/tablet", section: "tablet", label: "This tablet", icon: "screen", badge: "" }] : [])
+    ].concat(Native.orbitOS ? [{ path: "/tablet", section: "tablet", label: "Tablet", icon: "screen", badge: "" }] : [])
+    readonly property var barItems: allItems.slice(0, 4).concat([{ path: "/more", section: "more", label: "More", icon: "more", badge: "more" }])
+    readonly property var underMore: ["more", "sessions", "reminders", "devices", "settings", "tablet"]
     readonly property string current: Store.basePath.split("/").filter(Boolean)[0] || ""
-    readonly property bool tight: height < 640
-    clip: true
+    // labels go when the rail is short (split view below a landscape app)
+    readonly property bool labels: horizontal || height >= 520
+    readonly property int itemH: labels ? 54 : 44
+    readonly property bool roomForSettings: !horizontal && height >= (labels ? 60 : 44) + (allItems.length + 1) * itemH + 12
+    implicitWidth: horizontal ? 0 : 72
+    implicitHeight: horizontal ? 70 : 0     // room below the labels for the home indicator
 
     function count(b) {
         switch (b) {
@@ -25,68 +32,77 @@ Rectangle {
         case "inbox": return Store.unreadInbox;
         case "sessions": return Store.waitingSessions;
         case "reminders": return Store.dueReminders;
+        case "more": return Store.waitingSessions + Store.dueReminders;
         }
         return 0;
     }
-
-    Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.line }
-
-    Item {
-        id: brand
-        width: 76
-        height: rail.tight ? 52 : 70
-        Canvas {
-            width: 30; height: 30
-            anchors.centerIn: parent
-            anchors.verticalCenterOffset: 4
-            property color a: Theme.accent
-            property color t: Theme.text
-            onAChanged: requestPaint()
-            onTChanged: requestPaint()
-            onPaint: {
-                var c = getContext("2d");
-                c.reset();
-                var k = 30 / 32;
-                c.lineWidth = 2.2 * k;
-                c.strokeStyle = a;
-                c.globalAlpha = 0.9;
-                c.beginPath(); c.arc(16 * k, 16 * k, 10.5 * k, 0, Math.PI * 2); c.stroke();
-                c.globalAlpha = 1;
-                c.fillStyle = t; c.beginPath(); c.arc(16 * k, 16 * k, 4.2 * k, 0, Math.PI * 2); c.fill();
-                c.fillStyle = a; c.beginPath(); c.arc(25.2 * k, 10.4 * k, 2.6 * k, 0, Math.PI * 2); c.fill();
-            }
-        }
-        MouseArea { anchors.fill: parent; onClicked: Store.go("/") }
+    function isActive(section) {
+        if (horizontal && section === "more") return underMore.indexOf(current) >= 0;
+        return current === section;
     }
 
+    // hairline toward the content
+    Rectangle { visible: !rail.horizontal; color: Theme.line; width: 1; height: parent.height; anchors.right: parent.right }
+    Rectangle { visible: rail.horizontal; color: Theme.line; width: parent.width; height: 1 }
+
+    // ── vertical rail ──
+    Item {
+        id: brand
+        visible: !rail.horizontal
+        width: rail.width
+        height: rail.labels ? 58 : 44
+        PheMark { width: 38; anchors.centerIn: parent; anchors.verticalCenterOffset: 2 }
+        MouseArea { anchors.fill: parent; onClicked: Store.go("/") }
+    }
     Column {
+        visible: !rail.horizontal
         anchors.top: brand.bottom
-        anchors.horizontalCenter: parent.horizontalCenter
-        spacing: rail.tight ? 2 : 4
+        anchors.topMargin: rail.labels ? 2 : 0
+        width: rail.width
+        spacing: rail.labels && rail.height >= 640 ? 6 : 0
         Repeater {
-            model: rail.items
+            model: rail.horizontal ? [] : rail.allItems
             RailItem {
                 required property var modelData
+                width: rail.width
                 label: modelData.label
                 icon: modelData.icon
-                active: rail.current === modelData.section && Store.section !== "commands" || (Store.section === "commands" && rail.current === modelData.section)
+                active: rail.isActive(modelData.section)
                 badge: rail.count(modelData.badge)
-                accentBadge: modelData.badge === "sessions"
-                tight: rail.tight
+                showLabel: rail.labels
                 onClicked: Store.go(modelData.path)
             }
         }
     }
-
     RailItem {
-        visible: rail.height > 560
+        visible: rail.roomForSettings
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 10
-        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottomMargin: 8
+        width: rail.width
         label: "Settings"
         icon: "settings"
         active: rail.current === "settings"
-        tight: rail.tight
+        showLabel: rail.labels
         onClicked: Store.go("/settings")
+    }
+
+    // ── bottom bar ──
+    Row {
+        visible: rail.horizontal
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 3
+        Repeater {
+            model: rail.horizontal ? rail.barItems : []
+            RailItem {
+                required property var modelData
+                width: Math.min(96, rail.width / rail.barItems.length)
+                horizontal: true
+                label: modelData.label
+                icon: modelData.icon
+                active: rail.isActive(modelData.section)
+                badge: rail.count(modelData.badge)
+                onClicked: Store.go(modelData.path)
+            }
+        }
     }
 }
