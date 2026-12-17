@@ -8,7 +8,7 @@ COMMON="--ozone-platform=wayland \
 --force-device-scale-factor=2 --touch-events=enabled --overscroll-history-navigation=0 \
 --no-first-run --noerrdialogs --disable-session-crashed-bubble --disable-infobars \
 --disable-features=Translate,TranslateUI,MediaRouter,OptimizationHints \
---disable-component-update --disable-background-networking --password-store=basic"
+--disable-component-update --disable-background-networking --password-store=basic $(cat /etc/orbit/chromium-flags 2>/dev/null)"
 
 case "${1:-}" in
 orbit)
