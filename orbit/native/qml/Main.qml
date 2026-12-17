@@ -107,7 +107,7 @@ Window {
                     height: !host.split || !host.vertical ? host.height : (paneA ? host.cut - host.gap / 2 : host.height - host.cut - host.gap / 2)
                     visible: paneA || paneB
                     clip: host.split
-                    asynchronous: true
+                    asynchronous: Native.env("ORBIT_SYNC_APPS") !== "1"
                     source: app && app.kind === "qml" ? app.file : (app && app.qml ? "file://" + app.qml : "")
                     onVisibleChanged: if (visible) openAnim.restart()
                     Rectangle { anchors.fill: parent; color: Theme.bg; z: -1; radius: host.split ? Theme.r : 0 }
@@ -291,7 +291,7 @@ Window {
     Timer {
         id: warmTimer
         interval: 6000
-        running: !win.firstRun
+        running: !win.firstRun && Native.env("ORBIT_NO_WARM") !== "1"
         onTriggered: win.warmNext()
     }
     function warmNext() {

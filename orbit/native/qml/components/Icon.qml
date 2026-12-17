@@ -15,5 +15,5 @@ Image {
     source: I.url(name, color, stroke)
     smooth: true
     cache: true
-    asynchronous: true
+    asynchronous: Native.env("ORBIT_ICON_SYNC") !== "1"
 }
