@@ -1,4 +1,4 @@
-# Orbit integrations: WhatsApp, Gmail and Google Calendar
+# Orbit integrations: WhatsApp, Gmail, Google Calendar and IMAP/SMTP mail
 
 The hub (`hub/src/integrations/`) connects Orbit to WhatsApp Business, Gmail and Google Calendar.
 Each one turns on only when its environment variables are set. Until then the AI sees it as
@@ -220,6 +220,48 @@ Scopes requested:
 | No `refresh_token` printed | Google issues one only on first consent. Revoke Orbit at <https://myaccount.google.com/permissions> and run the CLI again. The CLI already forces `prompt=consent`. |
 
 ---
+
+## 3. Mail over IMAP and SMTP (any provider)
+
+Works with Google Workspace / Gmail, Microsoft 365 / Outlook, Zoho, cPanel hosting and any other
+host that offers IMAP and SMTP. When an IMAP account is set up it is the hub's email integration
+(the Gmail API poller above stands down so nothing is ingested twice).
+
+### Set it up on the tablet (owner)
+
+Mail app → **Set up mail** → pick Google Workspace or Gmail, Microsoft 365, Zoho or Other → enter
+the address and an **app password** → **Connect**. The hub signs in to both IMAP and SMTP before
+saving; the account is stored in `ORBIT_DATA_DIR/mail-account.json` (file mode 0600) and the password
+is never sent back to any device or written to the log. Remove it from the same screen.
+
+- **Gmail / Google Workspace:** turn on 2-Step Verification, then create an app password at
+  <https://myaccount.google.com/apppasswords>. IMAP is on by default for Workspace (an admin can turn it off).
+- **Microsoft 365:** the tenant admin must allow IMAP and *Authenticated SMTP* for the mailbox. Many
+  tenants have basic authentication off; then an app password (with 2-step verification) is needed.
+- **Zoho:** enable IMAP access in Zoho Mail settings; with two-factor sign-in use an app-specific
+  password. India-hosted accounts use `imap.zoho.in` / `smtp.zoho.in`.
+- **cPanel and other hosts:** usually `mail.yourdomain.com`, ports 993 (IMAP, TLS) and 465 (SMTP, TLS).
+
+### Or from env
+
+`ORBIT_MAIL_IMAP_HOST`, `ORBIT_MAIL_IMAP_PORT` (993), `ORBIT_MAIL_IMAP_TLS` (1), `ORBIT_MAIL_IMAP_USER`,
+`ORBIT_MAIL_IMAP_PASS`, `ORBIT_MAIL_SMTP_HOST` (IMAP host with `imap.`→`smtp.`), `ORBIT_MAIL_SMTP_PORT`
+(465; other ports use STARTTLS), `ORBIT_MAIL_SMTP_USER` / `ORBIT_MAIL_SMTP_PASS` (default to the IMAP
+ones), `ORBIT_MAIL_FROM` (`Name <address>`). An account set on the tablet wins over env.
+
+### What Orbit does
+
+- Syncs **INBOX** and **Sent** (last 14 days, up to 60 messages on first run; then everything new)
+  into the inbox as `channel: 'email'`, deduplicated by Message-ID, threaded by References /
+  In-Reply-To (and "Re:" mail without them by subject + participants). IMAP IDLE pushes new mail
+  within seconds; a 3-minute poll is the backstop.
+- New unread mail goes through AI triage; drafted replies become pending approvals, as for WhatsApp.
+- Marking a message read or unread in Orbit sets `\Seen` on the server, and the other way round.
+- Bodies are fetched when you open a message. HTML is rebuilt into plain formatting (bold, lists,
+  links) — scripts, styles, images and tracking pixels never load. Attachments download on demand.
+- **Sending always goes through an approval.** Compose / reply / forward creates a `send_email`
+  approval with the exact text; after approval the hub sends via SMTP with proper threading headers
+  and files a copy in Sent if the provider did not do it itself.
 
 ## Reliability and security notes (all integrations)
 
