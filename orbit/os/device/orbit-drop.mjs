@@ -36,6 +36,8 @@ const CLIENT_ORIGINS = new Set(['http://127.0.0.1:8787', 'http://localhost:8787'
 const DECISION_TIMEOUT_MS = 120_000; // a request nobody answers is declined after 2 minutes
 const SESSION_IDLE_MS = 90_000; // an accepted session with no upload activity is dropped
 const PEER_TTL_MS = 5 * 60_000; // nearby devices not heard from for 5 minutes drop off the list
+const PEER_REFRESH_MS = 90_000; // quiet for 90 s: register with it again to see it is still there
+const ANNOUNCE_EVERY_MS = 2 * 60_000;
 const MAX_FILES = 2000;
 const MAX_JSON = 4 << 20; // prepare-upload with text previews can be large-ish
 const HASH_LIMIT = 64 << 20; // sha256 is sent for files up to 64 MB (receivers verify it)
@@ -339,7 +341,7 @@ export class DropPeer extends EventEmitter {
 			peers: [...this.peers.values()]
 				.filter((p) => t - p.lastSeen < PEER_TTL_MS)
 				.sort((a, b) => a.alias.localeCompare(b.alias))
-				.map((p) => ({ ...p, known: !!this.settings.known[p.fingerprint] })),
+				.map(({ refreshing, ...p }) => ({ ...p, known: !!this.settings.known[p.fingerprint] })),
 			incoming: this.pending ? [this.publicPending()] : [],
 			transfers: this.transfers.map((x) => ({ ...x, abort: undefined, files: undefined })),
 			received: this.received.slice(0, 50),
@@ -434,6 +436,17 @@ export class DropPeer extends EventEmitter {
 		const t = now();
 		let changed = false;
 		for (const [fp, p] of this.peers) if (t - p.lastSeen > PEER_TTL_MS) (this.peers.delete(fp), (changed = true));
+		// LocalSend devices only announce when they start or refresh: ask the quiet ones directly
+		// (a pinned register refreshes them), and re-announce now and then so others refresh us
+		for (const p of this.peers.values()) {
+			if (t - p.lastSeen > PEER_REFRESH_MS && !p.refreshing) {
+				p.refreshing = true;
+				this.register(p.ip, p.port, p.protocol, p.protocol === 'https' ? p.fingerprint : null, p.via, 2000)
+					.catch(() => {})
+					.finally(() => (p.refreshing = false));
+			}
+		}
+		if (t - this.lastAnnounce > ANNOUNCE_EVERY_MS) this.announce();
 		if (this.rx && t - this.rx.lastActivity > SESSION_IDLE_MS) {
 			this.endSession('failed', 'The sender stopped');
 			changed = true;

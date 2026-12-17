@@ -399,6 +399,17 @@ describe('end to end (loopback)', () => {
 		assert.ok(!fs.readdirSync(b.settings.dest).some((n) => n.endsWith('.orbit-part')));
 	});
 
+	test('quiet devices are asked again and stay; gone ones drop off after 5 minutes', async () => {
+		const live = a.peers.get(b.identity.fingerprint);
+		live.lastSeen = Date.now() - 100_000;
+		a.addPeer({ alias: 'Gone', fingerprint: 'GONE', deviceType: 'mobile', port: 9, protocol: 'https' }, '127.0.0.1', { verified: true, via: 'test' });
+		a.peers.get('GONE').lastSeen = Date.now() - 6 * 60_000;
+		a.housekeeping();
+		assert.ok(!a.peers.has('GONE'));
+		await until(() => Date.now() - a.peers.get(b.identity.fingerprint).lastSeen < 5000);
+		assert.ok(!('refreshing' in a.state().peers[0]));
+	});
+
 	test('control API end to end: /send, /incoming/:id/accept, /state', async () => {
 		const f = path.join(a.home, 'agenda.pdf');
 		fs.writeFileSync(f, '%PDF-1.4 agenda');
