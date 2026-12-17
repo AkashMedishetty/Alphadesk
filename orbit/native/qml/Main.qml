@@ -107,7 +107,7 @@ Window {
                     height: !host.split || !host.vertical ? host.height : (paneA ? host.cut - host.gap / 2 : host.height - host.cut - host.gap / 2)
                     visible: paneA || paneB
                     clip: host.split
-                    asynchronous: Native.env("ORBIT_SYNC_APPS") !== "1"
+                    asynchronous: Native.env("ORBIT_ASYNC_APPS") === "1"   // measured: async incubation made frames 4x worse
                     source: app && app.kind === "qml" ? app.file : (app && app.qml ? "file://" + app.qml : "")
                     onVisibleChanged: if (visible) openAnim.restart()
                     Rectangle { anchors.fill: parent; color: Theme.bg; z: -1; radius: host.split ? Theme.r : 0 }
@@ -297,6 +297,8 @@ Window {
     function warmNext() {
         var list = Sys.apps.filter(function (a) { return a.kind === "qml"; });
         if (warmIndex >= list.length) { warmer.source = ""; return; }
+        // only while nobody is touching the tablet (measured: warming during use drops frames)
+        if (Date.now() - Native.lastInput < 4000) { warmTimer.interval = 2000; warmTimer.restart(); return; }
         warmer.source = list[warmIndex++].file;
     }
     Loader {

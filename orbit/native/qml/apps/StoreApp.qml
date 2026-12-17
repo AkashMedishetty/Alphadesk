@@ -157,8 +157,13 @@ Item {
                                     Txt { width: parent.width; text: card.modelData.blurb; lines: 1; color: Theme.text2; font.pixelSize: Theme.tSm }
                                     MonoLabel { width: parent.width; text: K.detail(card.modelData); font.capitalization: card.modelData.kind === "web" ? Font.MixedCase : Font.AllUppercase }
                                 }
-                                Btn { visible: !card.installed; small: true; kind: "primary"; icon: "plus"; text: "Add"; onClicked: st.install(card.modelData) }
-                                Btn { visible: card.installed; small: true; text: "Open"; onClicked: Sys.open(card.modelData.id) }
+                                Btn {
+                                    small: true
+                                    kind: card.installed ? "" : "primary"
+                                    icon: card.installed ? "" : "plus"
+                                    text: card.installed ? "Open" : "Add"
+                                    onClicked: card.installed ? Sys.open(card.modelData.id) : st.install(card.modelData)
+                                }
                             }
                             // added: the brand dot on the tile's corner
                             Rectangle { visible: card.installed; x: Theme.s4 + 52 - 9; y: (card.height - 52) / 2 - 3; width: 12; height: 12; radius: 6; color: Theme.accent; border.width: 2; border.color: Theme.surface }
