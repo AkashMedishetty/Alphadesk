@@ -112,11 +112,12 @@ diag() {
 	for r in /sys/class/usb_role/*/role; do
 		[ -f "$r" ] && say "  role $(basename $(dirname $r)): $(cat $r)"
 	done
-	say "  deferred: $(cut -d' ' -f1 /sys/kernel/debug/devices_deferred 2>/dev/null | sed 's#.*/##' | tr '\n' ' ')"
+	say "  deferred:"
+	sed 's#^[^ ]*/##' /sys/kernel/debug/devices_deferred 2>/dev/null | cut -c1-72 | while read -r l; do say "    $l"; done
 	dmesg | grep -iE "dwc3|qusb|usb|udc|gadget|phy|role" | grep -viE "usbcore: registered|usbhid|usbfs" | tail -14 | cut -c1-72 |
 		while read -r l; do say "  $l"; done
 	say "  ---- errors ----"
-	dmesg | grep -iE "error|fail|timeout" | tail -8 | cut -c1-72 | while read -r l; do say "  $l"; done
+	dmesg | grep -iE "error|fail|timeout|invalid|unsupported" | tail -10 | fold -w 72 | while read -r l; do say "  $l"; done
 }
 diag
 
