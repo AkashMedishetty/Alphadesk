@@ -1,0 +1,480 @@
+== Orbit OS TB-8704 stage-1 report ==
+kernel: Linux (none) 7.1.3-g7213855948c7-dirty #2 SMP PREEMPT Thu Dec 17 02:36:09 UTC 2026 aarch64 GNU/Linux
+model: Lenovo Tab 4 8 Plus
+cmdline: console=tty0 fbcon=font:TER16x32 loglevel=7 clk_ignore_unused pd_ignore_unused rdinit=/init
+
+== memory ==
+MemTotal:        2820052 kB
+MemFree:         2725864 kB
+MemAvailable:    2694952 kB
+
+== cpus ==
+8
+
+== block devices ==
+major minor  #blocks  name
+
+ 179        0   15267840 mmcblk0
+ 179        1      86016 mmcblk0p1
+ 179        2          1 mmcblk0p2
+ 179        3          8 mmcblk0p3
+ 179        4        512 mmcblk0p4
+ 179        5        512 mmcblk0p5
+ 179        6        512 mmcblk0p6
+ 179        7        512 mmcblk0p7
+ 179        8       2048 mmcblk0p8
+ 179        9       2048 mmcblk0p9
+ 179       10        256 mmcblk0p10
+ 179       11        256 mmcblk0p11
+ 179       12      16384 mmcblk0p12
+ 179       13       1536 mmcblk0p13
+ 179       14       1536 mmcblk0p14
+ 179       15         32 mmcblk0p15
+ 179       16         32 mmcblk0p16
+ 179       17       1536 mmcblk0p17
+ 179       18         16 mmcblk0p18
+ 179       19      15360 mmcblk0p19
+ 179       20       1024 mmcblk0p20
+ 179       21       1024 mmcblk0p21
+ 179       22      65536 mmcblk0p22
+ 179       23      65536 mmcblk0p23
+ 179       24       1024 mmcblk0p24
+ 179       25    3984588 mmcblk0p25
+ 179       26     262144 mmcblk0p26
+ 179       27      32768 mmcblk0p27
+ 179       28       1024 mmcblk0p28
+ 179       29        512 mmcblk0p29
+ 179       30         32 mmcblk0p30
+ 179       31     262144 mmcblk0p31
+ 259        0         32 mmcblk0p32
+ 259        1        512 mmcblk0p33
+ 259        2       1024 mmcblk0p34
+ 259        3      32768 mmcblk0p35
+ 259        4        512 mmcblk0p36
+ 259        5       4096 mmcblk0p37
+ 259        6        128 mmcblk0p38
+ 259        7        128 mmcblk0p39
+ 259        8        256 mmcblk0p40
+ 259        9        256 mmcblk0p41
+ 259       10        256 mmcblk0p42
+ 259       11        256 mmcblk0p43
+ 259       12        256 mmcblk0p44
+ 259       13        256 mmcblk0p45
+ 259       14        256 mmcblk0p46
+ 259       15        256 mmcblk0p47
+ 259       16          8 mmcblk0p48
+ 259       17      65536 mmcblk0p49
+ 259       18     204800 mmcblk0p50
+ 259       19    9688551 mmcblk0p51
+ 179       32       4096 mmcblk0boot0
+ 179       64       4096 mmcblk0boot1
+
+== framebuffer ==
+simple
+1200,1920
+
+== input devices ==
+N: Name="Goodix Capacitive TouchScreen"
+N: Name="gpio-keys"
+
+== power supplies ==
+
+== regulators ==
+regulator-dummy  
+vph_pwr  
+l2 disabled 1100000
+l3 enabled 925000
+l4 disabled 1800000
+l5 enabled 1800000
+l6 enabled 1800000
+l7 enabled 1800000
+l8 enabled 2900000
+l9 disabled 3300000
+l10 disabled 2800000
+l11 disabled 2950000
+ts_vdd enabled 2800000
+l12 disabled 2900000
+l13 enabled 3125000
+l14 disabled 3050000
+l15 disabled 3050000
+l16 disabled 1800000
+l17 enabled 2850000
+l18 disabled 2700000
+l19 disabled 1350000
+l20 disabled 1740000
+l21 disabled 1740000
+s1 disabled 864000
+l22 disabled 2800000
+l23 disabled 1000000
+lab enabled 5500000
+ibb enabled 5500000
+s1 disabled 870000
+s3 enabled 1224000
+s4 enabled 1900000
+l1 disabled 1000000
+l2 disabled 975000
+l3 enabled 925000
+s2 enabled 816000
+l5 enabled 1800000
+l6 enabled 1800000
+l7 enabled 1800000
+l8 enabled 2900000
+l9 disabled 3000000
+l10 disabled 2850000
+l11 disabled 2950000
+l12 disabled 2900000
+l13 enabled 3125000
+l16 disabled 1800000
+s3 enabled 1224000
+l17 enabled 2850000
+l19 disabled 1200000
+l22 disabled 2800000
+l23 disabled 975000
+s4 enabled 2040000
+s5 enabled 755000
+s6 enabled 790000
+l1 disabled 1050000
+
+== i2c devices ==
+/sys/bus/i2c/devices/0-005d gt911
+/sys/bus/i2c/devices/i2c-0 QUP I2C adapter
+
+== usb udc ==
+7000000.usb
+
+== deferred probes ==
+
+== dmesg errors/warnings ==
+[    0.000000] psci: [Firmware Bug]: failed to set PC mode: -1
+[    0.505712] cpu cpu0: Failed to set OPP config
+[   16.100039] Goodix-TS 0-005d: Error reading 1 bytes from 0x8140: -110
+[   16.131868] Goodix-TS 0-005d: Direct firmware load for goodix_9111_cfg.bin failed with error -2
+
+== full dmesg ==
+[    0.000000] Booting Linux on physical CPU 0x0000000000 [0x410fd034]
+[    0.000000] Linux version 7.1.3-g7213855948c7-dirty (root@vm) (aarch64-linux-gnu-gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0, GNU ld (GNU Binutils for Ubuntu) 2.42) #2 SMP PREEMPT Thu Dec 17 02:36:09 UTC 2026
+[    0.000000] KASLR enabled
+[    0.000000] random: crng init done
+[    0.000000] Machine model: Lenovo Tab 4 8 Plus
+[    0.000000] efi: UEFI not found.
+[    0.000000] OF: reserved mem: 0x0000000085b00000..0x00000000862fffff (8192 KiB) nomap non-reusable qseecom@85b00000
+[    0.000000] OF: reserved mem: 0x0000000086300000..0x00000000863fffff (1024 KiB) nomap non-reusable smem@86300000
+[    0.000000] OF: reserved mem: 0x0000000086400000..0x00000000867fffff (4096 KiB) nomap non-reusable reserved@86400000
+[    0.000000] OF: reserved mem: 0x0000000086c00000..0x000000008d5fffff (108544 KiB) nomap non-reusable mpss@86c00000
+[    0.000000] OF: reserved mem: 0x000000008d600000..0x000000008e6fffff (17408 KiB) nomap non-reusable adsp@8d600000
+[    0.000000] OF: reserved mem: 0x000000008e700000..0x000000008edfffff (7168 KiB) nomap non-reusable wcnss@8e700000
+[    0.000000] OF: reserved mem: 0x0000000090000000..0x0000000090000fff (4 KiB) nomap non-reusable dfps-data@90000000
+[    0.000000] OF: reserved mem: 0x0000000090001000..0x00000000913fffff (20476 KiB) nomap non-reusable cont-splash@90001000
+[    0.000000] OF: reserved mem: 0x0000000091400000..0x0000000091afffff (7168 KiB) nomap non-reusable venus@91400000
+[    0.000000] OF: reserved mem: 0x0000000092000000..0x00000000920fffff (1024 KiB) nomap non-reusable mba@92000000
+[    0.000000] OF: reserved mem: 0x0000000093000000..0x00000000931fffff (2048 KiB) nomap non-reusable gps@93000000
+[    0.000000] Reserved memory: created DMA memory pool at 0x0000000095000000, size 0 MiB
+[    0.000000] OF: reserved mem: initialized node zap@95000000, compatible id shared-dma-pool
+[    0.000000] OF: reserved mem: 0x0000000095000000..0x0000000095001fff (8 KiB) nomap non-reusable zap@95000000
+[    0.000000] OF: reserved mem: 0x00000000f2d00000..0x00000000f2e7ffff (1536 KiB) nomap non-reusable rmtfs@f2d00000
+[    0.000000] OF: reserved mem: 0x0000000083300000..0x0000000085afffff (40960 KiB) nomap non-reusable other-ext-region@83300000
+[    0.000000] NUMA: Faking a node at [mem 0x0000000040000000-0x00000000ffffffff]
+[    0.000000] NODE_DATA(0) allocated [mem 0xffa09700-0xffa0bdff]
+[    0.000000] cma: Reserved 32 MiB at 0x00000000fda00000
+[    0.000000] psci: probing for conduit method from DT.
+[    0.000000] psci: PSCIv1.0 detected in firmware.
+[    0.000000] psci: Using standard PSCI v0.2 function IDs
+[    0.000000] psci: MIGRATE_INFO_TYPE not supported.
+[    0.000000] psci: SMC Calling Convention v1.0
+[    0.000000] psci: OSI mode supported.
+[    0.000000] psci: [Firmware Bug]: failed to set PC mode: -1
+[    0.000000] Zone ranges:
+[    0.000000]   DMA      [mem 0x0000000040000000-0x00000000ffffffff]
+[    0.000000]   DMA32    empty
+[    0.000000]   Normal   empty
+[    0.000000] Movable zone start for each node
+[    0.000000] Early memory node ranges
+[    0.000000]   node   0: [mem 0x0000000040000000-0x00000000832fffff]
+[    0.000000]   node   0: [mem 0x0000000083300000-0x00000000867fffff]
+[    0.000000]   node   0: [mem 0x0000000086800000-0x0000000086bfffff]
+[    0.000000]   node   0: [mem 0x0000000086c00000-0x000000008edfffff]
+[    0.000000]   node   0: [mem 0x000000008ee00000-0x000000008fffffff]
+[    0.000000]   node   0: [mem 0x0000000090000000-0x0000000091afffff]
+[    0.000000]   node   0: [mem 0x0000000091b00000-0x0000000091ffffff]
+[    0.000000]   node   0: [mem 0x0000000092000000-0x00000000920fffff]
+[    0.000000]   node   0: [mem 0x0000000092100000-0x0000000092ffffff]
+[    0.000000]   node   0: [mem 0x0000000093000000-0x00000000931fffff]
+[    0.000000]   node   0: [mem 0x0000000093200000-0x0000000094ffffff]
+[    0.000000]   node   0: [mem 0x0000000095000000-0x0000000095001fff]
+[    0.000000]   node   0: [mem 0x0000000095002000-0x00000000f2cfffff]
+[    0.000000]   node   0: [mem 0x00000000f2d00000-0x00000000f2e7ffff]
+[    0.000000]   node   0: [mem 0x00000000f2e80000-0x00000000ffffffff]
+[    0.000000] Initmem setup node 0 [mem 0x0000000040000000-0x00000000ffffffff]
+[    0.000000] percpu: Embedded 26 pages/cpu s66840 r8192 d31464 u106496
+[    0.000000] pcpu-alloc: s66840 r8192 d31464 u106496 alloc=26*4096
+[    0.000000] pcpu-alloc: [0] 0 [0] 1 [0] 2 [0] 3 [0] 4 [0] 5 [0] 6 [0] 7 
+[    0.000000] Detected VIPT I-cache on CPU0
+[    0.000000] CPU features: kernel page table isolation forced ON by KASLR
+[    0.000000] CPU features: detected: Kernel page table isolation (KPTI)
+[    0.000000] CPU features: detected: ARM erratum 845719
+[    0.000000] alternatives: applying boot alternatives
+[    0.000000] Kernel command line: console=tty0 fbcon=font:TER16x32 loglevel=7 clk_ignore_unused pd_ignore_unused rdinit=/init
+[    0.000000] printk: log buffer data + meta data: 131072 + 458752 = 589824 bytes
+[    0.000000] Dentry cache hash table entries: 524288 (order: 10, 4194304 bytes, linear)
+[    0.000000] Inode-cache hash table entries: 262144 (order: 9, 2097152 bytes, linear)
+[    0.000000] software IO TLB: SWIOTLB bounce buffer size adjusted to 3MB
+[    0.000000] software IO TLB: area num 8.
+[    0.000000] software IO TLB: SWIOTLB bounce buffer size roundup to 4MB
+[    0.000000] software IO TLB: mapped [mem 0x00000000f9e00000-0x00000000fa200000] (4MB)
+[    0.000000] Fallback order for Node 0: 0 
+[    0.000000] Built 1 zonelists, mobility grouping on.  Total pages: 786432
+[    0.000000] Policy zone: DMA
+[    0.000000] mem auto-init: stack:all(zero), heap alloc:off, heap free:off
+[    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=8, Nodes=1
+[    0.000000] rcu: Preemptible hierarchical RCU implementation.
+[    0.000000] rcu:     RCU event tracing is enabled.
+[    0.000000]  Trampoline variant of Tasks RCU enabled.
+[    0.000000]  Tracing variant of Tasks RCU enabled.
+[    0.000000] rcu: RCU calculated value of scheduler-enlistment delay is 25 jiffies.
+[    0.000000] RCU Tasks: Setting shift to 3 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=8.
+[    0.000000] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+[    0.000000] Root IRQ handler: gic_handle_irq
+[    0.000000] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+[    0.000000] arch_timer: cp15 timer running at 19.20MHz (virt).
+[    0.000000] clocksource: arch_sys_counter: mask: 0xffffffffffffff max_cycles: 0x46d987e47, max_idle_ns: 440795202767 ns
+[    0.000001] sched_clock: 56 bits at 19MHz, resolution 52ns, wraps every 4398046511078ns
+[    0.000369] Console: colour dummy device 80x25
+[    0.000385] printk: legacy console [tty0] enabled
+[    0.001499] Calibrating delay loop (skipped), value calculated using timer frequency.. 38.40 BogoMIPS (lpj=76800)
+[    0.001537] pid_max: default: 32768 minimum: 301
+[    0.001914] Mount-cache hash table entries: 8192 (order: 4, 65536 bytes, linear)
+[    0.001959] Mountpoint-cache hash table entries: 8192 (order: 4, 65536 bytes, linear)
+[    0.002373] VFS: Finished mounting rootfs on nullfs
+[    0.005489] rcu: Hierarchical SRCU implementation.
+[    0.005528] rcu:     Max phase no-delay instances is 1000.
+[    0.005798] Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
+[    0.012074] EFI services will not be available.
+[    0.012707] smp: Bringing up secondary CPUs ...
+[    0.013561] Detected VIPT I-cache on CPU1
+[    0.013843] CPU1: Booted secondary processor 0x0000000001 [0x410fd034]
+[    0.014771] Detected VIPT I-cache on CPU2
+[    0.014999] CPU2: Booted secondary processor 0x0000000002 [0x410fd034]
+[    0.015863] Detected VIPT I-cache on CPU3
+[    0.016081] CPU3: Booted secondary processor 0x0000000003 [0x410fd034]
+[    0.017082] Detected VIPT I-cache on CPU4
+[    0.017334] CPU4: Booted secondary processor 0x0000000100 [0x410fd034]
+[    0.018236] Detected VIPT I-cache on CPU5
+[    0.018444] CPU5: Booted secondary processor 0x0000000101 [0x410fd034]
+[    0.019336] Detected VIPT I-cache on CPU6
+[    0.019547] CPU6: Booted secondary processor 0x0000000102 [0x410fd034]
+[    0.020397] Detected VIPT I-cache on CPU7
+[    0.020611] CPU7: Booted secondary processor 0x0000000103 [0x410fd034]
+[    0.020757] smp: Brought up 1 node, 8 CPUs
+[    0.020930] SMP: Total of 8 processors activated.
+[    0.020947] CPU: All CPU(s) started at EL1
+[    0.020978] CPU features: detected: 32-bit EL0 Support
+[    0.020995] CPU features: detected: 32-bit EL1 Support
+[    0.021015] CPU features: detected: CRC32 instructions
+[    0.021042] CPU features: detected: PMUv3
+[    0.021135] alternatives: applying system-wide alternatives
+[    0.024220] Memory: 2769488K/3145728K available (18880K kernel code, 5230K rwdata, 14600K rodata, 12672K init, 504K bss, 339332K reserved, 32768K cma-reserved)
+[    0.025827] devtmpfs: initialized
+[    0.045453] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+[    0.045525] posixtimers hash table entries: 4096 (order: 4, 65536 bytes, linear)
+[    0.045647] futex hash table entries: 2048 (131072 bytes on 1 NUMA nodes, total 128 KiB, linear).
+[    0.046355] 2G module region forced by RANDOMIZE_MODULE_REGION_FULL
+[    0.046386] 0 pages in range for non-PLT usage
+[    0.046392] 511248 pages in range for PLT usage
+[    0.052100] DMI: not present or invalid.
+[    0.055848] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+[    0.057540] DMA: preallocated 512 KiB GFP_KERNEL|GFP_DMA pool for atomic allocations
+[    0.057633] audit: initializing netlink subsys (disabled)
+[    0.057856] audit: type=2000 audit(0.052:1): state=initialized audit_enabled=0 res=1
+[    0.062751] thermal_sys: Registered thermal governor 'bang_bang'
+[    0.062765] thermal_sys: Registered thermal governor 'step_wise'
+[    0.062789] thermal_sys: Registered thermal governor 'user_space'
+[    0.062808] thermal_sys: Registered thermal governor 'power_allocator'
+[    0.062953] cpuidle: using governor menu
+[    0.063379] hw-breakpoint: found 6 breakpoint and 4 watchpoint registers.
+[    0.063674] ASID allocator initialised with 32768 entries
+[    0.068651] Serial: AMBA PL011 UART driver
+[    0.089613] /soc@0/clock-controller@b011050: Fixed dependency cycle(s) with /soc@0/clock-controller@b011050
+[    0.115973] /soc@0/clock-controller@b011050: Fixed dependency cycle(s) with /soc@0/clock-controller@b011050
+[    0.122823] HugeTLB: registered 1.00 GiB page size, pre-allocated 0 pages
+[    0.122856] HugeTLB: 0 KiB vmemmap can be freed for a 1.00 GiB page
+[    0.122878] HugeTLB: registered 32.0 MiB page size, pre-allocated 0 pages
+[    0.122897] HugeTLB: 0 KiB vmemmap can be freed for a 32.0 MiB page
+[    0.122916] HugeTLB: registered 2.00 MiB page size, pre-allocated 0 pages
+[    0.122934] HugeTLB: 0 KiB vmemmap can be freed for a 2.00 MiB page
+[    0.122954] HugeTLB: registered 64.0 KiB page size, pre-allocated 0 pages
+[    0.122972] HugeTLB: 0 KiB vmemmap can be freed for a 64.0 KiB page
+[    0.125993] ACPI: Interpreter disabled.
+[    0.131218] iommu: Default domain type: Translated
+[    0.131249] iommu: DMA domain TLB invalidation policy: strict mode
+[    0.132251] SCSI subsystem initialized
+[    0.132477] libata version 3.00 loaded.
+[    0.133024] usbcore: registered new interface driver usbfs
+[    0.133092] usbcore: registered new interface driver hub
+[    0.133154] usbcore: registered new device driver usb
+[    0.134670] pps_core: LinuxPPS API ver. 1 registered
+[    0.134690] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    0.134729] PTP clock support registered
+[    0.134959] EDAC MC: Ver: 3.0.0
+[    0.135957] scmi_core: SCMI protocol bus registered
+[    0.137582] FPGA manager framework
+[    0.139145] vgaarb: loaded
+[    0.139776] clocksource: Switched to clocksource arch_sys_counter
+[    0.140155] VFS: Disk quotas dquot_6.6.0
+[    0.140197] VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+[    0.140830] pnp: PnP ACPI: disabled
+[    0.150523] NET: Registered PF_INET protocol family
+[    0.150761] IP idents hash table entries: 65536 (order: 7, 524288 bytes, linear)
+[    0.154963] tcp_listen_portaddr_hash hash table entries: 2048 (order: 3, 32768 bytes, linear)
+[    0.155039] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+[    0.155073] TCP established hash table entries: 32768 (order: 6, 262144 bytes, linear)
+[    0.155400] TCP bind hash table entries: 32768 (order: 8, 1048576 bytes, linear)
+[    0.156557] TCP: Hash tables configured (established 32768 bind 32768)
+[    0.156737] UDP hash table entries: 2048 (order: 5, 131072 bytes, linear)
+[    0.157134] NET: Registered PF_UNIX/PF_LOCAL protocol family
+[    0.157707] RPC: Registered named UNIX socket transport module.
+[    0.157731] RPC: Registered udp transport module.
+[    0.157748] RPC: Registered tcp transport module.
+[    0.157763] RPC: Registered tcp-with-tls transport module.
+[    0.157779] RPC: Registered tcp NFSv4.1 backchannel transport module.
+[    0.157808] PCI: CLS 0 bytes, default 64
+[    0.158117] Unpacking initramfs...
+[    0.164121] kvm [1]: HYP mode not available
+[    0.166229] Initialise system trusted keyrings
+[    0.166506] workingset: timestamp_bits=42 (anon: 38) max_order=20 bucket_order=0 (anon: 0)
+[    0.167095] squashfs: version 4.0 (2009/01/31) Phillip Lougher
+[    0.167542] NFS: Registering the id_resolver key type
+[    0.167577] Key type id_resolver registered
+[    0.167595] Key type id_legacy registered
+[    0.167639] nfs4filelayout_init: NFSv4 File Layout Driver Registering...
+[    0.167670] nfs4flexfilelayout_init: NFSv4 Flexfile Layout Driver Registering...
+[    0.167994] 9p: Installing v9fs 9p2000 file system support
+[    0.168320] Key type asymmetric registered
+[    0.168346] Asymmetric key parser 'x509' registered
+[    0.168437] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 244)
+[    0.168464] io scheduler mq-deadline registered
+[    0.168482] io scheduler kyber registered
+[    0.168545] io scheduler bfq registered
+[    0.195885] ledtrig-cpu: registered to indicate activity on CPUs
+[    0.211888] Freeing initrd memory: 984K
+[    0.254714] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
+[    0.261620] msm_serial: driver initialized
+[    0.262583] SuperH (H)SCI(F) driver initialized
+[    0.262951] STM32 USART driver initialized
+[    0.277655] loop: module loaded
+[    0.279819] megasas: 07.734.00.00-rc1
+[    0.286251] spmi_pmic_arb 200f000.spmi: PMIC arbiter version v2 (0x20010000)
+[    0.332549] tun: Universal TUN/TAP device driver, 1.6
+[    0.334539] thunder_xcv, ver 1.0
+[    0.334644] thunder_bgx, ver 1.0
+[    0.334719] nicpf, ver 1.0
+[    0.337293] e1000: Intel(R) PRO/1000 Network Driver
+[    0.337319] e1000: Copyright (c) 1999-2006 Intel Corporation.
+[    0.337406] e1000e: Intel(R) PRO/1000 Network Driver
+[    0.337425] e1000e: Copyright(c) 1999 - 2015 Intel Corporation.
+[    0.337499] igb: Intel(R) Gigabit Ethernet Network Driver
+[    0.337518] igb: Copyright (c) 2007-2014 Intel Corporation.
+[    0.337591] igbvf: Intel(R) Gigabit Virtual Function Network Driver
+[    0.337611] igbvf: Copyright (c) 2009 - 2012 Intel Corporation.
+[    0.338249] sky2: driver version 1.30
+[    0.340858] VFIO - User Level meta-driver version: 0.3
+[    0.347804] usbcore: registered new interface driver usb-storage
+[    0.354283] i2c_dev: i2c /dev entries driver
+[    0.373906] device-mapper: ioctl: 4.50.0-ioctl (2025-04-28) initialised: dm-devel@lists.linux.dev
+[    0.391011] clocksource: arch_mmio_counter: mask: 0xffffffffffffff max_cycles: 0x46d987e47, max_idle_ns: 440795202767 ns
+[    0.391062] arch-timer-mmio b120000.timer: mmio timer running at 19.20MHz (virt)
+[    0.391945] usbcore: registered new interface driver usbhid
+[    0.391974] usbhid: USB HID core driver
+[    0.399859] hw perfevents: enabled with armv8_cortex_a53 PMU driver, 7 (0,8000003f) counters available
+[    0.412002] NET: Registered PF_INET6 protocol family
+[    0.413770] Segment Routing with IPv6
+[    0.413835] In-situ OAM (IOAM) with IPv6
+[    0.413918] NET: Registered PF_PACKET protocol family
+[    0.414042] 9pnet: Installing 9P2000 support
+[    0.414144] Key type dns_resolver registered
+[    0.434618] registered taskstats version 1
+[    0.434981] Loading compiled-in X.509 certificates
+[    0.450350] Demotion targets for Node 0: null
+[    0.484582] qcom-smsm smsm: mbox_request_channel: can't parse "mboxes" property
+[    0.484640] qcom-smsm smsm: mbox_request_channel: can't parse "mboxes" property
+[    0.484673] qcom-smsm smsm: mbox_request_channel: can't parse "mboxes" property
+[    0.490150] qcom-cpr4pd b018000.power-controller: boot time voltage: 870000 uV
+[    0.490355] qcom-cpr4pd b018000.power-controller: speed_bin=2 fusing_revision=3
+[    0.490396] genpd_provider cpr_pd_pwr: level= 6528 voltage=650000 uV step= 7 uV
+[    0.490422] genpd_provider cpr_pd_pwr: level=10368 voltage=680000 uV step=19 uV
+[    0.490447] genpd_provider cpr_pd_pwr: level=16896 voltage=810000 uV step=44 uV
+[    0.490472] genpd_provider cpr_pd_pwr: level=20160 voltage=955000 uV
+[    0.492952] s1: Bringing 0uV into 870000-870000uV
+[    0.493440] s3: Bringing 0uV into 1224000-1224000uV
+[    0.494282] s4: Bringing 0uV into 1900000-1900000uV
+[    0.494597] l1: Bringing 0uV into 1000000-1000000uV
+[    0.494942] l2: Bringing 0uV into 975000-975000uV
+[    0.495375] l3: Bringing 0uV into 925000-925000uV
+[    0.496251] l5: Bringing 0uV into 1800000-1800000uV
+[    0.496656] l6: Bringing 0uV into 1800000-1800000uV
+[    0.498019] l7: Bringing 0uV into 1800000-1800000uV
+[    0.498394] l8: Bringing 0uV into 2900000-2900000uV
+[    0.498735] l9: Bringing 0uV into 3000000-3000000uV
+[    0.499046] l10: Bringing 0uV into 2850000-2850000uV
+[    0.499395] l11: Bringing 0uV into 2950000-2950000uV
+[    0.499669] l12: Bringing 0uV into 1800000-1800000uV
+[    0.500032] l13: Bringing 0uV into 3125000-3125000uV
+[    0.500406] l16: Bringing 0uV into 1800000-1800000uV
+[    0.500823] l17: Bringing 0uV into 2850000-2850000uV
+[    0.501614] l19: Bringing 0uV into 1200000-1200000uV
+[    0.501991] l22: Bringing 0uV into 2800000-2800000uV
+[    0.502337] l23: Bringing 0uV into 975000-975000uV
+[    0.505712] cpu cpu0: Failed to set OPP config
+[    0.564687] qcom_scm: convention: smc arm 64
+[    0.564744] qcom_scm firmware:scm: SHM Bridge not supported
+[    0.566262] qcom_scm firmware:scm: qseecom: found qseecom with version 0x1000000
+[    0.566318] qcom_scm firmware:scm: qseecom: untested machine, skipping
+[    0.571173] simple-framebuffer 90001000.framebuffer: framebuffer at 0x90001000, 0x697800 bytes
+[    0.571219] simple-framebuffer 90001000.framebuffer: format=r8g8b8, mode=1200x1920x24, linelength=3600
+[    0.642529] Console: switching to colour frame buffer device 75x60
+[    0.711831] simple-framebuffer 90001000.framebuffer: fb0: simplefb registered!
+[    0.728216] qcom-iommu soc@0:iommu@1c48000: iommu sec: pgtable size: 135168
+[    0.741334] platform 1c00000.gpu: Adding to iommu group 0
+[    0.762274] platform 1d00000.venus: Adding to iommu group 1
+[    0.763670] platform 7900000.ipa: Adding to iommu group 2
+[    0.773228] i2c_qup 78b7000.i2c: using default clock-frequency 100000
+[   16.100039] Goodix-TS 0-005d: Error reading 1 bytes from 0x8140: -110
+[   16.126098] Goodix-TS 0-005d: ID 9111, version: 202d
+[   16.131868] Goodix-TS 0-005d: Direct firmware load for goodix_9111_cfg.bin failed with error -2
+[   16.136352] genpd_provider cpr_pd_pwr: Freq=652800 Voltage=650000 uV
+[   16.137654] genpd_provider cpr_pd_pwr: Freq=844800 Voltage=665000 uV
+[   16.138915] genpd_provider cpr_pd_pwr: Freq=1036800 Voltage=680000 uV
+[   16.140245] genpd_provider cpr_pd_pwr: Freq=1228800 Voltage=720000 uV
+[   16.141526] genpd_provider cpr_pd_pwr: Freq=1420800 Voltage=755000 uV
+[   16.142802] genpd_provider cpr_pd_pwr: Freq=1612800 Voltage=790000 uV
+[   16.144092] genpd_provider cpr_pd_pwr: Freq=1804800 Voltage=865000 uV
+[   16.145370] genpd_provider cpr_pd_pwr: Freq=2016000 Voltage=955000 uV
+[   16.147883] cpufreq: cpufreq_policy_online: CPU0: Running at unlisted initial frequency: 748800 kHz, changing to: 844800 kHz
+[   16.150226] cpu cpu0: EM: created perf domain
+[   16.151522] input: Goodix Capacitive TouchScreen as /devices/platform/soc@0/78b7000.i2c/i2c-0/0-005d/input/input0
+[   16.214700] input: gpio-keys as /devices/platform/gpio-keys/input/input2
+[   16.216354] clk: Not disabling unused clocks
+[   16.216992] PM: genpd: Not disabling unused power domains
+[   16.217731] sdhci_msm 7864900.mmc: Got CD GPIO
+[   16.280199] mmc0: SDHCI controller on 7824900.mmc [7824900.mmc] using ADMA 64-bit
+[   16.292748] mmc1: SDHCI controller on 7864900.mmc [7864900.mmc] using ADMA 64-bit
+[   16.386436] Freeing unused kernel memory: 12672K
+[   16.406143] mmc0: new HS400 MMC card at address 0001
+[   16.409618] Run /init as init process
+[   16.436631] mmcblk0: mmc0:0001 RE1BMB 14.6 GiB
+[   16.455890]   with arguments:
+[   16.471916]     /init
+[   16.471920]   with environment:
+[   16.471922]     HOME=/
+[   16.471925]     TERM=linux
+[   16.497171]  mmcblk0: p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12 p13 p14 p15 p16 p17 p18 p19 p20 p21 p22 p23 p24 p25 p26 p27 p28 p29 p30 p31 p32 p33 p34 p35 p36 p37 p38 p39 p40 p41 p42 p43 p44 p45 p46 p47 p48 p49 p50 p51
+[   16.506170] mmcblk0boot0: mmc0:0001 RE1BMB 4.00 MiB
+[   16.508320] mmcblk0boot1: mmc0:0001 RE1BMB 4.00 MiB
+[   16.510473] mmcblk0rpmb: mmc0:0001 RE1BMB 4.00 MiB, chardev (510:0)
+[   16.547720] 
+[   16.548776]   ORBIT OS  -  Lenovo Tab 4 8 Plus  -  stage 1 (first light)
+[   16.551268]   kernel 7.1.3-g7213855948c7-dirty
+[   16.552859]   running from RAM; nothing on this tablet is being changed
+[   16.554233] 
+[   16.572554] configfs-gadget.orbit gadget.0: HOST MAC a2:d6:2e:5b:c1:19
+[   16.573614] configfs-gadget.orbit gadget.0: MAC 7a:65:e7:23:a1:b8
+[   17.592874]   USB network up on usb0 (7000000.usb): tablet 172.16.42.1

@@ -1,6 +1,22 @@
 # Orbit OS on the Lenovo Tab 4 8 Plus (TB-8704) — mainline port
 
-Status: **stage 1 written and built, not yet booted on the tablet.**
+Status: **stage 1 boots on the real tablet** (2026-12-17, from RAM via `fastboot boot`, nothing flashed).
+
+| Checked on the tablet | Result |
+|---|---|
+| lk2nd with the TB-8704 entry | runs (`fastboot getvar product` → `lk2nd-msm8953`) |
+| Mainline 7.1.3 kernel + this DTS | boots; 8 CPUs, 2.8 GB RAM, cpufreq 652–2016 MHz via CPR |
+| Display (bootloader framebuffer) | works, 1200×1920 |
+| eMMC | all 51 partitions visible (not mounted) |
+| microSD controller | probes (mmc1) |
+| Touch | Goodix GT9111 (ID 9111, fw 202d) registers as input |
+| Volume up / hall sensor (gpio-keys) | registered |
+| USB device mode | works: Mac sees "Orbit OS TB-8704 debug" (CDC-NCM), ping ~1.5 ms |
+| Power / volume-down keys, battery, charger | stage 1d: PON, smbchg and FG now built in (not yet re-tested) |
+
+Fixed on the way: PM8953 S3 must be 1.224 V — the downstream 1.225 V is not a step of that
+regulator and made the whole RPM regulator probe fail (no USB, touch or eMMC).
+Report of the first fully working boot: [`reports/2026-12-17-stage1c-first-boot.txt`](reports/2026-12-17-stage1c-first-boot.txt).
 
 No TB-8704 support existed upstream (checked 2026-12-16: msm8953-mainline `7.1.3/main`,
 pmaports mirror, lk2nd `main`). Everything here was derived from the tablet's own

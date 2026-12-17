@@ -84,7 +84,8 @@ report() {
 		echo; echo "== block devices =="; cat /proc/partitions
 		echo; echo "== framebuffer =="; cat /sys/class/graphics/fb0/name /sys/class/graphics/fb0/virtual_size 2>&1
 		echo; echo "== input devices =="; grep -E "^N: Name" /proc/bus/input/devices
-		echo; echo "== power supplies =="; ls /sys/class/power_supply 2>&1
+		echo; echo "== power supplies =="
+		for p in /sys/class/power_supply/*; do echo "-- $p"; cat "$p/uevent" 2>&1; done
 		echo; echo "== regulators =="; for r in /sys/class/regulator/regulator.*; do printf "%s %s %s\n" "$(cat $r/name)" "$(cat $r/state 2>/dev/null)" "$(cat $r/microvolts 2>/dev/null)"; done
 		echo; echo "== i2c devices =="; for d in /sys/bus/i2c/devices/*; do echo "$d $(cat $d/name 2>/dev/null)"; done
 		echo; echo "== usb udc =="; ls /sys/class/udc 2>&1
@@ -130,6 +131,10 @@ say "  nc 172.16.42.1 2323 > report.txt   (hardware report)"
 say ""
 say "  touch: $(grep -c -i goodix /proc/bus/input/devices) goodix device(s)   keys: $(grep -c gpio-keys /proc/bus/input/devices)"
 say "  storage: $(grep -c mmcblk /proc/partitions) mmc entries (read-only, not mounted)"
+for p in /sys/class/power_supply/*; do
+	[ -d "$p" ] && say "  power $(basename $p): $(cat $p/status 2>/dev/null) $(cat $p/capacity 2>/dev/null)% $(cat $p/voltage_now 2>/dev/null)uV"
+done
+say "  input: $(grep '^N: Name' /proc/bus/input/devices | cut -d'"' -f2 | tr '\n' ',')"
 say ""
 say "  hold power ~10 s to power off; next boot returns to LineageOS"
 
