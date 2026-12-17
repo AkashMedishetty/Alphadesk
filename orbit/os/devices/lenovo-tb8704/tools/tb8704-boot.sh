@@ -47,9 +47,15 @@ fastboot_product() {
 	fastboot getvar product 2>&1 | awk -F': *' '/^product:/{print $2; exit}'
 }
 wait_fastboot() {    # $1 = seconds
-	local i
+	local i sent=0
 	for i in $(seq 1 "$1"); do
 		[ -n "$(fastboot devices 2>/dev/null)" ] && return 0
+		# a restart that ignored the "bootloader" reason lands in Android: redirect it once
+		if [ "$sent" = 0 ] && [ "$(adb get-state 2>/dev/null || true)" = device ]; then
+			log "tablet came up in Android instead: adb reboot bootloader"
+			adb reboot bootloader
+			sent=1
+		fi
 		sleep 1
 	done
 	return 1
@@ -89,7 +95,7 @@ elif ping_once "$TABLET_IP"; then
 else
 	die "tablet not found: plug it in and turn it on (LineageOS with USB debugging, or fastboot)"
 fi
-wait_fastboot 60 || die "tablet did not reach fastboot within 60 s (older test images need: hold power 10 s)"
+wait_fastboot 120 || die "tablet did not reach fastboot within 120 s (hold power 10 s, then run again)"
 
 # ---- 3. lk2nd, then Orbit ----
 if [ "$(fastboot_product)" != "lk2nd-msm8953" ]; then
