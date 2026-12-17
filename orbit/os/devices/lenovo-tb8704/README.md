@@ -70,6 +70,13 @@ network and saves the tablet's hardware report under `~/Orbit/tb8704-port/report
 Nothing is flashed. Images before stage 2a have no `reboot-bootloader`: from those, hold
 power ~10 s once.
 
+Known limitation: `reboot-bootloader` still lands in Android. Both restart-reason paths are
+in place and bound (PM8953 PON spare register and the IMEM word at 0x0860065c that Lenovo's
+aboot reads), but mainline resets through PSCI SYSTEM_RESET (a cold reset; this firmware has
+PSCI 1.0, no SYSTEM_RESET2), which most likely clears both. Android drops PS_HOLD for a warm
+reset instead. `tb8704-boot.sh` covers it: if the tablet comes up in Android it sends
+`adb reboot bootloader` itself (about 30 s extra, no button presses).
+
 Stage 2a lesson: the kernel is unpacked at 0x80000000 and must end below the no-map
 region at 0x83300000. With DRM built in on top of the full arm64 defconfig it reached
 52.9 MiB, overlapped that region and the tablet silently reset into Android. The build now
