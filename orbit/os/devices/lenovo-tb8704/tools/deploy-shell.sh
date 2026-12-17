@@ -36,7 +36,7 @@ fi
 
 D="$WORK/src/orbit/os/device"
 $SSH "$HOST" 'rm -rf /tmp/orbit-deploy && mkdir -p /tmp/orbit-deploy'
-$SCP -r "$WORK/orbit" "$D/orbit-shell" "$D/orbit-app" "$D/orbit-session" "$D/sway.conf" "$D/orbit-device.mjs" "$D/whatsapp-panel" "$HOST:/tmp/orbit-deploy/"
+$SCP -r "$WORK/orbit" "$D/orbit-shell" "$D/orbit-app" "$D/orbit-session" "$D/sway.conf" "$D/orbit-device.mjs" "$D/orbit-drop.mjs" "$D/whatsapp-panel" "$HOST:/tmp/orbit-deploy/"
 $SSH "$HOST" 'set -e
 cd /tmp/orbit-deploy
 apk add -q qt6-qtbase qt6-qtdeclarative qt6-qtwebsockets qt6-qtsvg qt6-qtwayland qt6-qtmultimedia font-dejavu >/dev/null 2>&1 || echo "[tablet] apk add failed (offline?)"
@@ -46,6 +46,28 @@ install -m 0755 orbit-app /usr/local/bin/orbit-app
 install -m 0755 orbit-session /usr/local/bin/orbit-session
 install -m 0644 sway.conf /etc/orbit/sway.conf
 install -m 0644 orbit-device.mjs /opt/orbit/device/orbit-device.mjs
+install -m 0644 orbit-drop.mjs /opt/orbit/device/orbit-drop.mjs
+# Orbit Drop (LocalSend): the same service definition as build-rootfs.sh, added once
+if [ ! -x /etc/init.d/orbit-drop ]; then
+	{
+		echo "#!/sbin/openrc-run"
+		echo "description=\"Orbit Drop (LocalSend: files and messages with nearby phones and computers)\""
+		echo "supervisor=supervise-daemon"
+		echo "command=/usr/bin/node"
+		echo "command_args=\"/opt/orbit/device/orbit-drop.mjs\""
+		echo "command_user=\"orbit:orbit\""
+		echo "directory=\"/home/orbit\""
+		echo "respawn_delay=2"
+		echo "respawn_max=0"
+		echo "output_log=/var/log/orbit/drop.log"
+		echo "error_log=/var/log/orbit/drop.log"
+		echo "export HOME=/home/orbit"
+		echo "depend() { need localmount loopback; after networkmanager orbit-device; }"
+		echo "start_pre() { mkdir -p /var/log/orbit; chown orbit:orbit /var/log/orbit; }"
+	} > /etc/init.d/orbit-drop
+	chmod 755 /etc/init.d/orbit-drop
+	rc-update add orbit-drop default >/dev/null
+fi
 rm -rf /opt/orbit/whatsapp-panel && cp -r whatsapp-panel /opt/orbit/whatsapp-panel
 mkdir -p /etc/orbit/apps.d /etc/orbit/scenes.d
 # the hub reads the Claude key typed on the tablet (Settings → Assistant)
@@ -53,6 +75,6 @@ grep -q anthropic-key /etc/init.d/orbit-hub || sed -i "/export ORBIT_SETUP_SECRE
 	if [ -s /var/lib/orbit-os/anthropic-key ]; then ANTHROPIC_API_KEY=\"\$(cat /var/lib/orbit-os/anthropic-key)\"; export ANTHROPIC_API_KEY; fi" /etc/init.d/orbit-hub
 echo "[tablet] installed"'
 if [ "$RESTART" = 1 ]; then
-	$SSH "$HOST" 'rc-service orbit-device restart >/dev/null 2>&1; rc-service orbit-kiosk restart >/dev/null 2>&1; sleep 8; rc-service orbit-kiosk status; pgrep -fl /usr/local/bin/orbit | head -2'
+	$SSH "$HOST" 'rc-service orbit-device restart >/dev/null 2>&1; rc-service orbit-drop restart >/dev/null 2>&1; rc-service orbit-kiosk restart >/dev/null 2>&1; sleep 8; rc-service orbit-kiosk status; pgrep -fl /usr/local/bin/orbit | head -2'
 fi
 log "done"

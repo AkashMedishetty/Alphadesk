@@ -218,6 +218,8 @@ Window {
         NightClock { anchors.fill: parent; z: 90; visible: Sys.night && !Sys.locked }
         Assistant { anchors.fill: parent; z: 97 }
         LockScreen { anchors.fill: parent; z: 95; visible: Sys.locked && !win.firstRun }
+        // Orbit Drop: a nearby device asking to send, wherever you are (apps/drop, shell/DropPrompt)
+        DropPrompt { anchors.fill: parent; z: 96; enabled: !win.firstRun }
         Loader { anchors.fill: parent; z: 200; active: Native.env("ORBIT_BRANDTEST") === "1"; source: "BrandTest.qml" }
         Loader {
             anchors.fill: parent
