@@ -105,8 +105,12 @@ export interface InboxMessage {
   direction: 'in' | 'out';
   from: string; // phone / email / display name
   to?: string;
+  /** Email: Cc recipients as written in the header. */
+  cc?: string;
   subject?: string;
   body: string;
+  /** Email: number of attachments (fetch them with GET /api/mail/messages/:id). */
+  attachments?: number;
   threadKey: string; // groups a conversation: whatsapp phone, email thread id...
   eventId?: ID;
   vendorId?: ID;
@@ -312,3 +316,20 @@ export type HelperAction = 'notify' | 'clipboard.set' | 'clipboard.get' | 'open_
 // GET    /api/push/vapid                                              -> {publicKey}
 // GET    /api/health                                                  -> {ok:true, version, mockAI, uptimeS, setup}  (setup: owner exists)
 // GET|POST /webhooks/whatsapp       Meta WhatsApp Cloud API webhook (verify + inbound)
+//
+// Mail (IMAP/SMTP, hub/src/integrations/mail.ts). Sending is never direct: compose → Approval 'send_email'
+// (payload {to, cc?, subject, body, inReplyTo?: inbox id, forwardOf?: message ref, threadKey}).
+// GET    /api/mail/status                                             -> {configured, source, email, state, error?, lastSyncAt?}
+// GET    /api/mail/providers                                          -> [{id, name, imap, smtp, help}]
+// GET    /api/mail/account                                            -> {configured, source, account?}   (owner; never the password)
+// PUT    /api/mail/account     {provider, email, name?, password, imap?, smtp?, verify?}  -> same   (owner; verifies the login first)
+// DELETE /api/mail/account                                            -> {ok:true}   (owner)
+// POST   /api/mail/sync                                               -> {ok:true, created}
+// GET    /api/mail/folders                                            -> [{path, name, role, messages?, unseen?}]
+// GET    /api/mail/folders/messages ?path=&limit=                      -> MailHeader[]   (any folder, read on demand)
+// GET    /api/mail/search       ?q=&path=                              -> MailHeader[]
+// GET    /api/mail/messages/:ref                                      -> full message (text + sanitised rich text + attachments)
+// GET    /api/mail/messages/:ref/attachments/:index                   -> the file (attachment disposition)
+// POST   /api/mail/messages/:ref/attachments/:index/link              -> {path, expiresAt}  (one-time 60 s download path, no token in it)
+// POST   /api/mail/compose     {mode, to, cc?, subject, body, inReplyTo?, forwardOf?}  -> 202 Approval kind 'send_email'
+// PATCH  /api/inbox/:id {read} on an email also sets/clears \Seen on the mail server.

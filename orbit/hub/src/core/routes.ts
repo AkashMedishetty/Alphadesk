@@ -249,8 +249,17 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: RouteDeps):
   // ───────────── inbox ─────────────
   app.patch<{ Params: { id: string } }>('/api/inbox/:id', async (req) => {
     const patch = parsePatch(inboxPatchBody, req.body);
+    const before = store.get('inbox', req.params.id);
     const updated = store.patch('inbox', req.params.id, patch);
     if (!updated) throw new HttpError(404, 'Message not found');
+    // Mirror read/unread to the mail server (best effort, after the response).
+    const setRead = ctx.integrations.email?.setRead;
+    if (updated.channel === 'email' && typeof patch.read === 'boolean' && before?.read !== patch.read && setRead) {
+      const read = patch.read;
+      setImmediate(() => {
+        setRead(updated, read).catch((err) => ctx.log.warn('mail: could not update the read flag on the server', { error: errorMessage(err) }));
+      });
+    }
     return updated;
   });
 

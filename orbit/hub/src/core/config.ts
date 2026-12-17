@@ -23,6 +23,40 @@ function validTz(tz: string | undefined): string | undefined {
   }
 }
 
+function bool(v: string | undefined): boolean | undefined {
+  const s = v?.trim().toLowerCase();
+  if (!s) return undefined;
+  if (['1', 'true', 'yes', 'on', 'tls', 'ssl'].includes(s)) return true;
+  if (['0', 'false', 'no', 'off', 'starttls'].includes(s)) return false;
+  return undefined;
+}
+
+/**
+ * IMAP/SMTP account from ORBIT_MAIL_*: IMAP host + user + pass are required; SMTP host defaults to the
+ * IMAP host with "imap" → "smtp", SMTP user/pass default to the IMAP ones, From defaults to the user.
+ * TLS: IMAP defaults to implicit TLS (993); SMTP uses implicit TLS on 465, STARTTLS otherwise.
+ */
+export function mailFromEnv(env: NodeJS.ProcessEnv): Config['mail'] {
+  const imapHost = str(env.ORBIT_MAIL_IMAP_HOST);
+  const imapUser = str(env.ORBIT_MAIL_IMAP_USER);
+  const imapPass = env.ORBIT_MAIL_IMAP_PASS; // passwords may contain spaces (Google app passwords): no trim
+  if (!imapHost || !imapUser || !imapPass) return undefined;
+  const imapSecure = bool(env.ORBIT_MAIL_IMAP_TLS) ?? true;
+  const imapPort = num(env.ORBIT_MAIL_IMAP_PORT) ?? (imapSecure ? 993 : 143);
+  const smtpPort = num(env.ORBIT_MAIL_SMTP_PORT) ?? 465;
+  return {
+    from: str(env.ORBIT_MAIL_FROM) ?? imapUser,
+    imap: { host: imapHost, port: imapPort, secure: imapSecure, user: imapUser, pass: imapPass },
+    smtp: {
+      host: str(env.ORBIT_MAIL_SMTP_HOST) ?? imapHost.replace(/^imap\./i, 'smtp.'),
+      port: smtpPort,
+      secure: bool(env.ORBIT_MAIL_SMTP_TLS) ?? smtpPort === 465,
+      user: str(env.ORBIT_MAIL_SMTP_USER) ?? imapUser,
+      pass: env.ORBIT_MAIL_SMTP_PASS || imapPass,
+    },
+  };
+}
+
 export interface LoadedConfig {
   config: Config;
   /** True when setupSecret was generated (not provided via env). */
@@ -75,6 +109,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, log?: Logger): 
         }
       : undefined;
 
+  const mail = mailFromEnv(env);
+
   const config: Config = {
     port,
     dataDir,
@@ -86,6 +122,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, log?: Logger): 
     managedEnvironmentId: str(env.ORBIT_MANAGED_ENV_ID),
     whatsapp,
     google,
+    mail,
     setupSecret,
     monthlyBudgetUsd: num(env.ORBIT_MONTHLY_BUDGET_USD),
   };
