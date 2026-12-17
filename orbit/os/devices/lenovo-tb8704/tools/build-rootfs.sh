@@ -5,8 +5,9 @@
 # Orbit OS is the Orbit client as the whole UI: Alpine edge, sway as an invisible kiosk (no
 # bar, no borders) and Chromium app windows: the Orbit client, served by an Orbit hub that runs
 # on the tablet itself (127.0.0.1:8787), and the personal WhatsApp panel (WhatsApp Web).
-# squeekboard is the on-screen keyboard; orbit-device (127.0.0.1:8790) gives the client the
-# tablet's controls. No desktop, no app grid, no lock screen.
+# The on-screen keyboard is Orbit's own (osk.js in the Orbit OS extension, in the client and
+# in WhatsApp); orbit-device (127.0.0.1:8790) gives the client the tablet's controls; orbit-time
+# keeps the clock (read-only Qualcomm RTC + saved offset, ntpd). No desktop, no lock screen.
 #
 # Output (in $OUT):
 #   orbit-os-tb8704.img.gz        MBR disk image, one ext4 partition (LABEL=orbitroot): microSD
@@ -102,7 +103,7 @@ apk add -q -U --root $ROOT --initdb --cache-dir /work/apk-cache \
 	dbus dbus-openrc seatd seatd-openrc \
 	networkmanager networkmanager-wifi networkmanager-cli networkmanager-openrc wpa_supplicant \
 	mesa-dri-gallium mesa-egl mesa-gbm \
-	sway squeekboard chromium font-inter font-noto font-noto-emoji \
+	sway chromium font-inter font-noto font-noto-emoji \
 	nodejs \
 	zram-init zram-init-openrc \
 	openssh openssh-server-pam sudo bash nano htop tzdata ca-certificates \
@@ -154,6 +155,10 @@ cp -r $D/whatsapp-panel $ROOT/opt/orbit/whatsapp-panel
 cp $D/sway.conf $ROOT/etc/orbit/sway.conf
 install -m 0755 $D/orbit-app $ROOT/usr/local/bin/orbit-app
 install -m 0755 $D/orbit-session $ROOT/usr/local/bin/orbit-session
+install -m 0755 $D/orbit-time $ROOT/etc/init.d/orbit-time
+mkdir -p $ROOT/etc/periodic/15min
+printf '#!/bin/sh\n/etc/init.d/orbit-time save\n' > $ROOT/etc/periodic/15min/orbit-time
+chmod 755 $ROOT/etc/periodic/15min/orbit-time
 echo "[inside] Orbit: $(du -sh $ROOT/opt/orbit | cut -f1)"
 
 # ---- system configuration ----
@@ -196,7 +201,7 @@ respawn_delay=2
 respawn_max=0
 output_log=/var/log/orbit/hub.log
 error_log=/var/log/orbit/hub.log
-depend() { need localmount; after networkmanager; }
+depend() { need localmount loopback; after networkmanager; }
 start_pre() {
 	mkdir -p /var/lib/orbit /var/log/orbit /var/lib/orbit-os
 	chown orbit:orbit /var/lib/orbit /var/log/orbit
@@ -229,6 +234,14 @@ start_pre() {
 	chown orbit:orbit /run/orbit-xdg /var/log/orbit
 	chmod 700 /run/orbit-xdg
 }
+# supervise-daemon only signals dbus-run-session: end the whole session (sway, Chromium) so a
+# restart does not leave the old sway holding the screen
+stop_post() {
+	for p in sway chromium dbus-daemon; do pkill -TERM -u orbit -x "$p" 2>/dev/null; done
+	sleep 1
+	for p in sway chromium dbus-daemon; do pkill -KILL -u orbit -x "$p" 2>/dev/null; done
+	return 0
+}
 EOF
 chmod 755 $ROOT/etc/init.d/orbit-kiosk
 
@@ -243,7 +256,7 @@ respawn_delay=2
 respawn_max=0
 output_log=/var/log/orbit/device.log
 error_log=/var/log/orbit/device.log
-depend() { need localmount; after networkmanager; }
+depend() { need localmount loopback; after networkmanager; }
 start_pre() { mkdir -p /var/log/orbit; }
 EOF
 chmod 755 $ROOT/etc/init.d/orbit-device
@@ -310,8 +323,9 @@ EOF
 chmod 755 $ROOT/etc/init.d/orbit-growfs
 
 for s in devfs dmesg udev udev-trigger udev-settle; do chroot $ROOT rc-update add $s sysinit >/dev/null; done
-for s in hwclock modules sysctl hostname bootmisc syslog zram-init orbit-growfs; do chroot $ROOT rc-update add $s boot >/dev/null 2>&1 || true; done
-for s in dbus seatd networkmanager sshd orbit-usbnet orbit-hub orbit-device orbit-kiosk; do chroot $ROOT rc-update add $s default >/dev/null; done
+# no hwclock: the PMIC RTC is read-only and counts from 1970; orbit-time restores the clock
+for s in loopback modules sysctl hostname bootmisc syslog zram-init orbit-time orbit-growfs; do chroot $ROOT rc-update add $s boot >/dev/null 2>&1 || true; done
+for s in dbus seatd networkmanager ntpd crond sshd orbit-usbnet orbit-hub orbit-device orbit-kiosk; do chroot $ROOT rc-update add $s default >/dev/null; done
 # start default-runlevel services in parallel (boot speed)
 sed -i 's/^#\?rc_parallel=.*/rc_parallel="YES"/' $ROOT/etc/rc.conf
 for s in killprocs mount-ro savecache; do chroot $ROOT rc-update add $s shutdown >/dev/null 2>&1 || true; done
