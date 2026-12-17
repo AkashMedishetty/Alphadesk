@@ -1,0 +1,39 @@
+#!/sbin/openrc-run
+# Keep the wall clock across restarts on Qualcomm tablets whose PMIC RTC is read-only
+# (the secure firmware owns it; Android keeps its own offset on top, so do we).
+#   start: time = RTC counter + saved offset
+#   stop / after an ntpd sync (orbit-time save): save offset = now - RTC counter
+description="Restore the clock from the read-only RTC plus a saved offset"
+
+OFFSET_FILE=/var/lib/orbit-os/rtc-offset
+RTC=/sys/class/rtc/rtc0/since_epoch
+
+extra_commands="save"
+
+depend() {
+	need localmount
+	before ntpd orbit-hub
+}
+
+start() {
+	ebegin "Restoring the clock"
+	if [ -r "$RTC" ] && [ -s "$OFFSET_FILE" ]; then
+		date -u -s "@$(( $(cat "$RTC") + $(cat "$OFFSET_FILE") ))" >/dev/null
+	fi
+	eend 0
+}
+
+save() {
+	[ -r "$RTC" ] || return 0
+	now=$(date +%s)
+	# only meaningful once the clock is real (after 2025)
+	[ "$now" -gt 1735689600 ] || return 0
+	mkdir -p "$(dirname "$OFFSET_FILE")"
+	echo $(( now - $(cat "$RTC") )) > "$OFFSET_FILE"
+}
+
+stop() {
+	ebegin "Saving the clock offset"
+	save
+	eend 0
+}
