@@ -3,7 +3,7 @@ import QtQuick.Layouts
 import Orbit
 import "../js/time.js" as T
 
-// A reminder row: swipe right past 80 px to complete (Reminders.svelte `swipe`).
+// A reminder row: swipe right past 80 px to complete. Times in DM Mono.
 Item {
     id: w
     property var reminder
@@ -14,15 +14,22 @@ Item {
     height: row.implicitHeight
     Rectangle {
         anchors.fill: parent
-        color: Theme.successSoft
-        Icon { x: 20; anchors.verticalCenter: parent.verticalCenter; name: "check"; size: 18; stroke: 2.4; color: Theme.success }
+        visible: face.x > 1
+        color: Theme.accentSoft
+        Row {
+            x: 22
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 10
+            Icon { name: "check"; size: 18; stroke: 2.4; color: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
+            MonoLabel { text: w.reminder.done ? "Undo" : "Done"; color: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
+        }
     }
     Rectangle {
         id: face
         width: parent.width
         height: parent.height
-        color: Theme.surface
-        Behavior on x { enabled: !drag.active; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+        color: x > 1 ? Theme.surface : "transparent" // transparent at rest: the card's round corners show
+        Behavior on x { enabled: !drag.active; NumberAnimation { duration: Theme.med; easing.type: Easing.OutBack } }
         Row1 {
             id: row
             last: w.last
@@ -30,18 +37,29 @@ Item {
             Check { on: w.reminder.done; onClicked: Store.toggleReminder(w.reminder) }
             Column {
                 Layout.fillWidth: true
-                spacing: 2
+                spacing: 4
                 opacity: w.reminder.done ? 0.55 : 1
                 Txt { width: parent.width; text: w.reminder.text; lines: 2; font.weight: Font.Medium; font.strikeout: w.reminder.done }
-                Txt {
+                Row {
                     width: parent.width
-                    lines: 1
-                    color: w.group === "overdue" ? Theme.urgent : Theme.text2
-                    font.pixelSize: Theme.tSm
-                    text: (w.group === "today" || w.group === "overdue" ? T.fmtTime(w.reminder.dueAt) : T.fmtDay(w.reminder.dueAt) + " · " + T.fmtTime(w.reminder.dueAt))
-                          + (!w.reminder.done ? " · " + T.relative(w.reminder.dueAt, Store.now) : "")
-                          + (w.reminder.repeat ? " · ↻ " + w.reminder.repeat : "")
-                          + (w.reminder.eventId && Store.events_[w.reminder.eventId] ? " · " + Store.events_[w.reminder.eventId].title : "")
+                    spacing: 8
+                    MonoLabel {
+                        id: when
+                        text: (w.group === "today" || w.group === "overdue" ? T.fmtTime(w.reminder.dueAt) : T.fmtDay(w.reminder.dueAt) + " · " + T.fmtTime(w.reminder.dueAt))
+                              + (!w.reminder.done ? " · " + T.relative(w.reminder.dueAt, Store.now) : "")
+                        color: w.group === "overdue" ? Theme.urgent : Theme.accent
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    Txt {
+                        width: Math.max(0, parent.width - when.implicitWidth - 8)
+                        lines: 1
+                        color: Theme.text2
+                        font.pixelSize: Theme.tSm
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: (w.reminder.repeat ? "Repeats " + w.reminder.repeat : "")
+                              + (w.reminder.repeat && w.reminder.eventId && Store.events_[w.reminder.eventId] ? " · " : "")
+                              + (w.reminder.eventId && Store.events_[w.reminder.eventId] ? Store.events_[w.reminder.eventId].title : "")
+                    }
                 }
             }
             Btn { kind: "ghost"; icon: "trash"; iconSize: 17; onClicked: w.remove() }

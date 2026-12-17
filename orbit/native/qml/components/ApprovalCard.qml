@@ -4,7 +4,7 @@ import Orbit
 import "../js/labels.js" as L
 import "../js/time.js" as T
 
-// client/src/components/ApprovalCard.svelte — compact (lists) or full (review).
+// An approval: compact (lists) or full (review). Orbit prepares; nothing goes out until you approve.
 Item {
     id: ap
     property var approval
@@ -47,24 +47,24 @@ Item {
         visible: ap.mode === "compact"
         width: parent.width
         opacity: ap.pending ? 1 : 0.75
-        implicitHeight: cc.implicitHeight + 28
+        implicitHeight: cc.implicitHeight + 32
         Column {
             id: cc
-            x: 14; y: 14
-            width: compact.width - 28
+            x: 16; y: 16
+            width: compact.width - 32
             spacing: 12
             RowLayout {
                 width: parent.width
                 spacing: 12
                 Rectangle {
                     Layout.alignment: Qt.AlignTop
-                    width: 34; height: 34; radius: 10; color: Theme.accentSoft
-                    Icon { anchors.centerIn: parent; name: L.APPROVAL_ICON[ap.approval.kind] || "approvals"; size: 18; color: Theme.accent }
+                    width: 36; height: 36; radius: 18; color: Theme.strongSoft
+                    Icon { anchors.centerIn: parent; name: L.APPROVAL_ICON[ap.approval.kind] || "approvals"; size: 18; color: Theme.strong }
                 }
                 Column {
                     Layout.fillWidth: true
-                    spacing: 2
-                    Txt { width: parent.width; text: ap.approval.title; lines: 1; font.weight: Font.DemiBold }
+                    spacing: 3
+                    Txt { width: parent.width; text: ap.approval.title; lines: 1; font.weight: Font.Medium }
                     Txt { width: parent.width; text: ap.approval.editableText || ap.approval.summary; lines: 2; color: Theme.text2; font.pixelSize: Theme.tSm }
                 }
             }
@@ -80,7 +80,7 @@ Item {
                 Btn {
                     id: rej
                     visible: !(ap.destructive || ap.approval.kind === "agent_session")
-                    small: true; kind: "ghost"; text: "Reject"
+                    small: true; text: "Reject"
                     enabled: !ap.busy && !ap.offline
                     onClicked: ap.act("reject")
                 }
@@ -113,42 +113,46 @@ Item {
             spacing: 14
             Rectangle {
                 Layout.alignment: Qt.AlignTop
-                width: 44; height: 44; radius: 12; color: Theme.accentSoft
-                Icon { anchors.centerIn: parent; name: L.APPROVAL_ICON[ap.approval.kind] || "approvals"; size: 22; color: Theme.accent }
+                width: 44; height: 44; radius: 22; color: Theme.strongSoft
+                Icon { anchors.centerIn: parent; name: L.APPROVAL_ICON[ap.approval.kind] || "approvals"; size: 21; color: Theme.strong }
             }
             Column {
                 Layout.fillWidth: true
-                spacing: 4
-                Txt { width: parent.width; text: ap.approval.title; font.pixelSize: Theme.tLg + 2; font.weight: Font.DemiBold; lines: 3 }
-                Txt { width: parent.width; text: "Requested by " + ap.approval.requestedBy + " · " + T.relative(ap.approval.createdAt, Store.now); color: Theme.text3; font.pixelSize: Theme.tSm }
+                spacing: 6
+                Txt { width: parent.width; text: ap.approval.title; font.pixelSize: Theme.tLg + 2; font.weight: Font.Medium; font.letterSpacing: -0.5; lines: 3 }
+                MonoLabel { width: parent.width; text: "Requested by " + ap.approval.requestedBy + " · " + T.relative(ap.approval.createdAt, Store.now) }
             }
             Pill { Layout.alignment: Qt.AlignTop; text: ap.approval.state; tone: L.APPROVAL_STATE_TONE[ap.approval.state] || "" }
         }
         Card {
             width: parent.width
-            implicitHeight: prev.implicitHeight + 32
+            implicitHeight: prev.implicitHeight + 36
             Column {
                 id: prev
-                x: 16; y: 16
-                width: parent.width - 32
-                spacing: 10
-                Txt { text: "WHAT WILL HAPPEN"; color: Theme.text3; font.pixelSize: Theme.tXs; font.weight: Font.DemiBold; font.letterSpacing: 1 }
+                x: 18; y: 18
+                width: parent.width - 36
+                spacing: 12
+                MonoLabel { text: "What will happen" }
                 Txt { width: parent.width; text: ap.approval.summary; lineHeight: 1.15 }
-                Grid {
+                Column {
                     visible: ap.details.length > 0
-                    columns: 2
-                    columnSpacing: 16
-                    rowSpacing: 6
+                    width: parent.width
+                    spacing: 8
                     Repeater {
-                        model: ap.details.length * 2
-                        Txt {
-                            required property int index
-                            readonly property var pair: ap.details[Math.floor(index / 2)]
-                            text: index % 2 === 0 ? pair[0] : pair[1]
-                            color: index % 2 === 0 ? Theme.text3 : Theme.text
-                            font.pixelSize: index % 2 === 0 ? Theme.tXs : Theme.tSm
-                            font.family: index % 2 === 1 && pair[0] === "command" ? Theme.mono : Qt.application.font.family
-                            width: index % 2 === 0 ? 90 : prev.width - 106
+                        model: ap.details
+                        Row {
+                            required property var modelData
+                            width: prev.width
+                            spacing: 14
+                            MonoLabel { width: 84; text: modelData[0]; anchors.baseline: val.baseline }
+                            Txt {
+                                id: val
+                                width: parent.width - 98
+                                text: modelData[1]
+                                lines: 3
+                                font.pixelSize: Theme.tSm + 1
+                                font.family: modelData[0] === "command" ? Theme.mono : Theme.sans
+                            }
                         }
                     }
                 }
@@ -166,24 +170,25 @@ Item {
             }
             Card {
                 visible: !ap.pending
-                implicitHeight: sentTxt.implicitHeight + 24
-                Txt { id: sentTxt; x: 14; y: 12; width: parent.width - 28; text: ap.approval.editableText || "" }
+                implicitHeight: sentTxt.implicitHeight + 28
+                Txt { id: sentTxt; x: 16; y: 14; width: parent.width - 32; text: ap.approval.editableText || "" }
             }
         }
         Txt {
             visible: ap.pending && ap.edited !== null && ap.edited !== ap.approval.editableText
             text: "Reset to draft"
             color: Theme.accent
-            font.pixelSize: Theme.tSm
+            font.pixelSize: Theme.tSm + 1
             MouseArea { anchors.fill: parent; anchors.margins: -10; onClicked: ap.edited = null }
         }
         Rectangle {
             visible: !!ap.approval.result
             width: parent.width
-            height: resTxt.implicitHeight + 16
-            radius: Theme.rSm
+            height: resTxt.implicitHeight + 22
+            radius: Math.min(height / 2, Theme.r)
             color: ap.approval.state === "failed" ? Theme.urgentSoft : Theme.successSoft
-            Txt { id: resTxt; x: 12; y: 8; width: parent.width - 24; text: ap.approval.result || ""; color: ap.approval.state === "failed" ? Theme.urgent : Theme.success; font.pixelSize: Theme.tSm }
+            Dot { x: 16; y: 18 - 4; tone: ap.approval.state === "failed" ? "urgent" : "success" }
+            Txt { id: resTxt; x: 34; y: 11; width: parent.width - 50; text: ap.approval.result || ""; color: ap.approval.state === "failed" ? Theme.urgent : Theme.success; font.pixelSize: Theme.tSm + 1 }
         }
         Item {
             visible: !!ap.approval.commandId
@@ -192,8 +197,8 @@ Item {
             Row {
                 id: cmdRow
                 spacing: 8
-                Icon { name: "spark"; size: 16; color: Theme.accent }
-                Txt { text: "View the command that prepared this"; color: Theme.accent; font.pixelSize: Theme.tSm }
+                Dot { tone: "accent"; anchors.verticalCenter: parent.verticalCenter }
+                Txt { text: "The command that prepared this →"; color: Theme.accent; font.pixelSize: Theme.tSm + 1; anchors.verticalCenter: parent.verticalCenter }
             }
             Press { onClicked: Store.go("/commands/" + ap.approval.commandId) }
         }
@@ -217,6 +222,6 @@ Item {
                 onClicked: ap.act("approve")
             }
         }
-        Txt { visible: ap.pending && ap.offline; text: "Reconnect to decide"; color: Theme.text3; font.pixelSize: Theme.tXs }
+        MonoLabel { visible: ap.pending && ap.offline; text: "Reconnect to decide"; color: Theme.warn }
     }
 }
