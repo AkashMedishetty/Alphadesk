@@ -94,10 +94,31 @@ report() {
 	} > /report.txt 2>&1
 }
 
-usb_up
 mount -t debugfs debugfs /sys/kernel/debug 2>/dev/null
+
+# Without a Type-C driver nothing tells dwc3 a cable is attached; ask for device role.
+for r in /sys/class/usb_role/*/role; do
+	[ -f "$r" ] && echo device > "$r" 2>/dev/null
+done
+
+usb_up
 sleep 3
 report
+
+# On-screen diagnostics (stage 1 has no other channel if USB networking fails)
+diag() {
+	say "  ---- USB diagnostics ----"
+	say "  udc: $(ls /sys/class/udc 2>/dev/null | tr '\n' ' ')"
+	for r in /sys/class/usb_role/*/role; do
+		[ -f "$r" ] && say "  role $(basename $(dirname $r)): $(cat $r)"
+	done
+	say "  deferred: $(cut -d' ' -f1 /sys/kernel/debug/devices_deferred 2>/dev/null | sed 's#.*/##' | tr '\n' ' ')"
+	dmesg | grep -iE "dwc3|qusb|usb|udc|gadget|phy|role" | grep -viE "usbcore: registered|usbhid|usbfs" | tail -14 | cut -c1-72 |
+		while read -r l; do say "  $l"; done
+	say "  ---- errors ----"
+	dmesg | grep -iE "error|fail|timeout" | tail -8 | cut -c1-72 | while read -r l; do say "  $l"; done
+}
+diag
 
 telnetd -l /bin/sh -b 172.16.42.1:23 2>/dev/null
 # plain report download: nc 172.16.42.1 2323 > report.txt
