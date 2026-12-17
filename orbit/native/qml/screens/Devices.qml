@@ -93,7 +93,7 @@ Item {
                             Btn { visible: s.can(d, "clipboard"); small: true; icon: "clipboard"; text: "Clipboard"; enabled: d.online; onClicked: s.ask(d, "clipboard.set", "Send to clipboard", "Text to put on the clipboard", "text") }
                             Btn { visible: s.can(d, "open_url") || s.can(d, "notify"); small: true; icon: "link"; text: "Open URL"; enabled: d.online; onClicked: s.ask(d, "open_url", "Open a link", "https://…", "url") }
                             Btn { visible: s.can(d, "remote_desktop"); small: true; icon: "screen"; text: "Remote"; enabled: d.online; onClicked: Store.deviceAction(d, "remote_desktop") }
-                            Btn { visible: s.can(d, "run"); small: true; icon: "terminal"; text: "Run…"; enabled: d.online; onClicked: s.ask(d, "run", "Run a command", "e.g. open -a Keynote", "command") }
+                            Btn { visible: s.can(d, "run"); small: true; icon: "terminal"; text: "Run command"; enabled: d.online; onClicked: s.ask(d, "run", "Run a command", "e.g. open -a Keynote", "command") }
                         }
                     }
                 }

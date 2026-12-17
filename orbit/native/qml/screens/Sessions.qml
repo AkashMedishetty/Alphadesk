@@ -80,6 +80,6 @@ Item {
             }
             Toggle { id: startNow }
         }
-        Btn { width: parent.width; kind: "primary"; text: s.busy ? "Starting…" : "Start session"; enabled: !s.busy && titleIn.text.trim() !== "" && goalIn.text.trim() !== ""; onClicked: s.create() }
+        Btn { width: parent.width; kind: "primary"; text: s.busy ? "Starting" : "Start session"; enabled: !s.busy && titleIn.text.trim() !== "" && goalIn.text.trim() !== ""; onClicked: s.create() }
     }
 }
