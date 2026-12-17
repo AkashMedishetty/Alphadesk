@@ -1,25 +1,42 @@
 import QtQuick
 import QtQuick.Layouts
 import Orbit
+import "../js/catalogue.js" as K
+import "../js/glyphs.js" as G
+import "../js/time.js" as T
 
-// Browser: start page with address/search, bookmarks, history and open tabs. Pages render in
-// Chromium windows (orbit-app web); "◀ Orbit" on every page comes back here.
+// Browser: start page with address/search, open tabs, bookmarks and history. Pages render in
+// Chromium windows (orbit-app web, via the device service); "◀ Orbit" on every page comes back here.
 Item {
     id: br
-    function back() { return false; }
-    property var bookmarks: Store.parse(Native.load("bookmarks")) || [
-        { title: "Google", url: "https://www.google.com/", color: "#4285f4" },
-        { title: "Gmail", url: "https://mail.google.com/", color: "#ea4335" },
-        { title: "Calendar", url: "https://calendar.google.com/", color: "#1a73e8" },
-        { title: "YouTube", url: "https://www.youtube.com/", color: "#ff0000" },
-        { title: "Maps", url: "https://maps.google.com/", color: "#34a853" },
-        { title: "Drive", url: "https://drive.google.com/", color: "#f4b400" },
-        { title: "Canva", url: "https://www.canva.com/", color: "#00c4cc" },
-        { title: "Wikipedia", url: "https://en.wikipedia.org/", color: "#636466" }
-    ]
+
+    component Gl: Icon { property string g: "dot"; source: G.url(g, color, stroke) }
+
+    readonly property bool wide: width >= 720
+    readonly property bool narrow: width < 560
+    property var bookmarks: (Store.parse(Native.load("bookmarks")) || [
+        { title: "Google", url: "https://www.google.com/" },
+        { title: "Gmail", url: "https://mail.google.com/" },
+        { title: "Calendar", url: "https://calendar.google.com/" },
+        { title: "YouTube", url: "https://www.youtube.com/" },
+        { title: "Maps", url: "https://maps.google.com/" },
+        { title: "Drive", url: "https://drive.google.com/" },
+        { title: "Canva", url: "https://www.canva.com/" },
+        { title: "Wikipedia", url: "https://en.wikipedia.org/" }
+    ])
     property var history: Store.parse(Native.load("history")) || []
     property var tabs: []
     property bool editing: false
+    readonly property var suggestions: {
+        var q = addr.text.trim().toLowerCase();
+        if (!q) return [];
+        var seen = {}, out = [];
+        bookmarks.concat(history).forEach(function (x) {
+            if (out.length >= 5 || seen[x.url]) return;
+            if ((x.title + " " + x.url).toLowerCase().indexOf(q) >= 0) { seen[x.url] = true; out.push(x); }
+        });
+        return out;
+    }
 
     function toUrl(t) {
         t = t.trim();
@@ -27,13 +44,14 @@ Item {
         if (/^[\w-]+(\.[\w-]+)+(:\d+)?(\/\S*)?$/.test(t) && t.indexOf(" ") < 0) return "https://" + t;
         return "https://www.google.com/search?q=" + encodeURIComponent(t);
     }
-    function go(t) {
+    function go(t, title) {
         if (!t.trim()) return;
         var url = toUrl(t);
-        var h = [{ url: url, title: t.trim(), at: Date.now() }].concat(history.filter(function (x) { return x.url !== url; })).slice(0, 60);
+        var h = [{ url: url, title: title || t.trim(), at: Date.now() }].concat(history.filter(function (x) { return x.url !== url; })).slice(0, 60);
         history = h;
         Native.save("history", JSON.stringify(h));
         addr.text = "";
+        addr.focus = false;
         Store.device("POST", "/apps/web", { url: url }).then(function () { Qt.callLater(br.refreshTabs); }, function (e) { Store.toast("urgent", e.message); });
     }
     function refreshTabs() {
@@ -43,112 +61,183 @@ Item {
     function closeTab(t) { Store.device("POST", "/apps/close", { id: t.id }).then(function () { Qt.callLater(br.refreshTabs); }, function (e) { Store.toast("urgent", e.message); }); }
     function saveBookmarks() { Native.save("bookmarks", JSON.stringify(bookmarks)); }
     function host(u) { var m = /^https?:\/\/([^\/]+)/.exec(u); return m ? m[1].replace(/^www\./, "") : u; }
+    function isBookmarked(u) { return bookmarks.some(function (b) { return b.url === u; }); }
+    function addBookmark(title, url) {
+        if (isBookmarked(url)) return;
+        bookmarks = bookmarks.concat([{ title: title, url: url }]);
+        saveBookmarks();
+        Store.toast("success", "Bookmarked " + title);
+    }
+    function removeBookmark(i) { var b = bookmarks.slice(); b.splice(i, 1); bookmarks = b; saveBookmarks(); }
+    function addAsApp(title, url) {
+        var id = K.slug(title, function (x) { return !!Sys.appById(x); });
+        return Sys.installApp({ id: id, name: title, icon: "link", color: K.BRAND, kind: "web", url: url });
+    }
+    function back() {
+        if (sheet.visible) { sheet.visible = false; return true; }
+        if (editing) { editing = false; return true; }
+        if (addr.text) { addr.text = ""; return true; }
+        return false;
+    }
     onVisibleChanged: if (visible) refreshTabs()
+    Component.onCompleted: refreshTabs()
     Timer { interval: 5000; running: br.visible; repeat: true; onTriggered: br.refreshTabs() }
 
     Screen {
+        id: screen
         anchors.fill: parent
         gap: Theme.s5
-        // address bar
-        Rectangle {
+
+        ScreenHead { title: "Browser" }
+
+        // address / search
+        Column {
             width: parent.width
-            height: 56
-            radius: 28
-            color: Theme.surface
-            border.width: 1
-            border.color: addr.activeFocus ? Theme.accent : Theme.line2
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 20
-                anchors.rightMargin: 8
-                spacing: 10
-                Icon { name: "search"; size: 20; color: Theme.text3 }
-                Input {
-                    id: addr
-                    Layout.fillWidth: true
-                    background: null
-                    leftPadding: 0
-                    placeholderText: "Search or type a web address"
-                    inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
-                    onAccepted: br.go(text)
+            spacing: Theme.s2
+            Rectangle {
+                width: parent.width
+                height: 56
+                radius: 28
+                color: Theme.surface
+                border.width: addr.activeFocus ? 1.5 : 1
+                border.color: addr.activeFocus ? Theme.accent : Theme.line2
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 20
+                    anchors.rightMargin: 6
+                    spacing: 10
+                    Gl { g: "globe"; size: 19; color: Theme.text3 }
+                    Input {
+                        id: addr
+                        Layout.fillWidth: true
+                        implicitHeight: 52
+                        background: null
+                        leftPadding: 0
+                        placeholderText: "Search or type a web address"
+                        inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
+                        onAccepted: br.go(text)
+                    }
+                    Btn { visible: addr.text !== ""; kind: "ghost"; small: true; icon: "x"; onClicked: addr.text = "" }
+                    Btn { kind: "primary"; icon: "send"; iconStroke: 2.2; enabled: addr.text.trim() !== ""; onClicked: br.go(addr.text) }
                 }
-                Btn { kind: "primary"; icon: "send"; iconStroke: 2.2; enabled: addr.text.trim() !== ""; onClicked: br.go(addr.text) }
+            }
+            // matches from bookmarks and history while typing
+            Card {
+                visible: br.suggestions.length > 0
+                width: parent.width
+                height: sugCol.implicitHeight
+                Column {
+                    id: sugCol
+                    width: parent.width
+                    Repeater {
+                        model: br.suggestions
+                        Row1 {
+                            required property var modelData
+                            required property int index
+                            last: index === br.suggestions.length - 1
+                            minH: 50
+                            padV: Theme.s2
+                            onClicked: br.go(modelData.url, modelData.title)
+                            Gl { g: br.isBookmarked(modelData.url) ? "bookmark" : "history"; size: 16; color: Theme.text3 }
+                            Txt { Layout.fillWidth: true; text: modelData.title; lines: 1 }
+                            MonoLabel { text: br.host(modelData.url); font.capitalization: Font.MixedCase; Layout.maximumWidth: 220 }
+                        }
+                    }
+                }
             }
         }
 
-        SectionHead { visible: br.tabs.length > 0; title: "Open tabs · " + br.tabs.length }
-        Flow {
+        // open tabs
+        SectionHead { visible: br.tabs.length > 0; title: "Open tabs"; extra: String(br.tabs.length) }
+        Grid {
+            id: tabGrid
             visible: br.tabs.length > 0
             width: parent.width
-            spacing: 10
+            columns: br.wide ? 3 : br.narrow ? 1 : 2
+            spacing: Theme.s3
             Repeater {
                 model: br.tabs
-                Rectangle {
+                Card {
                     required property var modelData
-                    width: 280; height: 52; radius: 14
-                    color: Theme.surface
-                    border.width: 1; border.color: Theme.line
+                    width: (tabGrid.width - (tabGrid.columns - 1) * tabGrid.spacing) / tabGrid.columns
+                    height: 60
+                    radius: 30
                     RowLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 14
-                        anchors.rightMargin: 4
-                        Icon { name: "link"; size: 16; color: Theme.text3 }
-                        Txt { Layout.fillWidth: true; text: modelData.title || "Tab"; lines: 1; font.pixelSize: Theme.tSm }
-                        Btn { kind: "ghost"; small: true; icon: "x"; onClicked: br.closeTab(modelData) }
+                        anchors.leftMargin: 18
+                        anchors.rightMargin: 6
+                        spacing: 10
+                        Dot { tone: "accent" }
+                        Txt { Layout.fillWidth: true; text: modelData.title || "Tab"; lines: 1; font.pixelSize: Theme.tSm + 1; font.weight: Font.Medium }
+                        Btn { kind: "ghost"; icon: "x"; onClicked: br.closeTab(modelData) }
                     }
-                    MouseArea { anchors.fill: parent; anchors.rightMargin: 44; onClicked: br.focusTab(modelData) }
+                    MouseArea { anchors.fill: parent; anchors.rightMargin: 52; onClicked: br.focusTab(modelData) }
                 }
             }
         }
 
+        // bookmarks: tiles like the Home screen's
         SectionHead {
             title: "Bookmarks"
             Btn { small: true; kind: "ghost"; text: br.editing ? "Done" : "Edit"; onClicked: br.editing = !br.editing }
         }
         Grid {
+            id: bmGrid
             width: parent.width
-            columns: 6
-            rowSpacing: 18
-            columnSpacing: Math.max(0, (width - 6 * 96) / 5)
+            readonly property int cell: 100
+            columns: Math.max(3, Math.floor((width + 8) / cell))
+            rowSpacing: Theme.s4
+            columnSpacing: Math.max(0, (width - columns * cell) / Math.max(1, columns - 1))
             Repeater {
                 model: br.bookmarks
                 Item {
+                    id: bm
                     required property var modelData
                     required property int index
-                    width: 96; height: 92
+                    width: bmGrid.cell
+                    height: 96
                     Rectangle {
-                        width: 58; height: 58; radius: 18
+                        id: bmTile
+                        width: 60; height: 60; radius: 18
                         anchors.horizontalCenter: parent.horizontalCenter
-                        color: modelData.color || Theme.accent
-                        Txt { anchors.centerIn: parent; text: (modelData.title || "?").charAt(0).toUpperCase(); color: "#ffffff"; font.pixelSize: 26; font.weight: Font.Bold }
+                        color: Theme.surface
+                        border.width: 1
+                        border.color: Theme.line2
+                        Txt { anchors.centerIn: parent; text: (bm.modelData.title || "?").charAt(0).toUpperCase(); color: Theme.strong; font.pixelSize: 24; font.weight: Font.Medium }
+                        Behavior on scale { NumberAnimation { duration: Theme.med; easing.type: Easing.OutBack; easing.overshoot: 2 } }
                         Rectangle {
                             visible: br.editing
-                            x: parent.width - 16; y: -6; width: 22; height: 22; radius: 11; color: Theme.urgent
-                            Icon { anchors.centerIn: parent; name: "x"; size: 12; stroke: 2.4; color: "#ffffff" }
+                            x: parent.width - 17; y: -7; width: 24; height: 24; radius: 12
+                            color: Theme.urgent
+                            Icon { anchors.centerIn: parent; name: "x"; size: 12; stroke: 2.6; color: Theme.badgeInk }
                         }
                     }
-                    Txt { y: 66; width: parent.width; horizontalAlignment: Text.AlignHCenter; text: modelData.title; lines: 1; font.pixelSize: Theme.tXs }
+                    Txt { y: 70; width: parent.width; horizontalAlignment: Text.AlignHCenter; text: bm.modelData.title; lines: 1; font.pixelSize: Theme.tXs + 1 }
                     MouseArea {
                         anchors.fill: parent
-                        onClicked: {
-                            if (br.editing) { var b = br.bookmarks.slice(); b.splice(index, 1); br.bookmarks = b; br.saveBookmarks(); }
-                            else br.go(modelData.url);
-                        }
+                        onPressedChanged: bmTile.scale = pressed ? 0.9 : 1
+                        onClicked: br.editing ? br.removeBookmark(bm.index) : br.go(bm.modelData.url, bm.modelData.title)
+                        onPressAndHold: sheet.openFor(bm.modelData, bm.index)
                     }
                 }
             }
             Item {
-                width: 96; height: 92
+                width: bmGrid.cell
+                height: 96
                 Rectangle {
-                    width: 58; height: 58; radius: 18; anchors.horizontalCenter: parent.horizontalCenter
-                    color: "transparent"; border.width: 1.5; border.color: Theme.line2
-                    Icon { anchors.centerIn: parent; name: "plus"; size: 24; color: Theme.text2 }
+                    width: 60; height: 60; radius: 30
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    color: "transparent"
+                    border.width: 1.5
+                    border.color: Theme.line2
+                    Icon { anchors.centerIn: parent; name: "plus"; size: 22; color: Theme.text2 }
                 }
-                Txt { y: 66; width: parent.width; horizontalAlignment: Text.AlignHCenter; text: "Add"; font.pixelSize: Theme.tXs; color: Theme.text2 }
-                MouseArea { anchors.fill: parent; onClicked: { addSheet.visible = true; bmTitle.text = ""; bmUrl.text = ""; } }
+                Txt { y: 70; width: parent.width; horizontalAlignment: Text.AlignHCenter; text: "Add"; font.pixelSize: Theme.tXs + 1; color: Theme.text2 }
+                MouseArea { anchors.fill: parent; onClicked: sheet.openFor(null, -1) }
             }
         }
 
+        // history
         SectionHead {
             visible: br.history.length > 0
             title: "History"
@@ -157,7 +246,7 @@ Item {
         Card {
             visible: br.history.length > 0
             width: parent.width
-            implicitHeight: hl.implicitHeight
+            height: hl.implicitHeight
             Column {
                 id: hl
                 width: parent.width
@@ -167,44 +256,74 @@ Item {
                         required property var modelData
                         required property int index
                         last: index === Math.min(12, br.history.length) - 1
-                        onClicked: br.go(modelData.url)
-                        Icon { name: "clock"; size: 16; color: Theme.text3 }
+                        onClicked: br.go(modelData.url, modelData.title)
+                        Gl { g: "history"; size: 17; color: Theme.text3 }
                         Column {
                             Layout.fillWidth: true
+                            spacing: 2
                             Txt { width: parent.width; text: modelData.title; lines: 1; font.weight: Font.Medium }
                             Txt { width: parent.width; text: br.host(modelData.url); lines: 1; color: Theme.text3; font.pixelSize: Theme.tXs }
                         }
-                        Btn {
-                            small: true; kind: "ghost"; icon: "plus"
-                            onClicked: { br.bookmarks = br.bookmarks.concat([{ title: br.host(modelData.url), url: modelData.url, color: "#596273" }]); br.saveBookmarks(); Store.toast("success", "Bookmarked"); }
+                        MonoLabel { visible: !br.narrow; text: T.relative(modelData.at, Store.now) }
+                        Item {
+                            implicitWidth: 44; implicitHeight: 44
+                            readonly property bool on: br.isBookmarked(modelData.url)
+                            Gl { anchors.centerIn: parent; g: "bookmark"; size: 18; color: parent.on ? Theme.accent : Theme.text3 }
+                            MouseArea { anchors.fill: parent; onClicked: if (!parent.on) br.addBookmark(br.host(modelData.url), modelData.url) }
                         }
                     }
                 }
             }
         }
+        Txt { visible: br.history.length === 0 && br.tabs.length === 0; text: "Pages you visit will be listed here."; color: Theme.text3; font.pixelSize: Theme.tSm }
     }
 
+    // ─── add a bookmark / edit one / add it as an app ───
     Sheet {
-        id: addSheet
+        id: sheet
         visible: false
-        title: "Add a bookmark"
+        property int index: -1
+        title: index >= 0 ? "Bookmark" : "Add a bookmark"
         onClosed: visible = false
-        Field { label: "Name"; Input { id: bmTitle; placeholderText: "Supplier portal" } }
-        Field { label: "Address"; Input { id: bmUrl; placeholderText: "example.com"; inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase } }
-        Row {
-            spacing: 8
-            Repeater {
-                model: ["#4285f4", "#ea4335", "#34a853", "#f4b400", "#9b6bff", "#00c4cc", "#f08a4b", "#596273"]
-                Rectangle { required property string modelData; width: 34; height: 34; radius: 17; color: modelData; border.width: addSheet.color === modelData ? 3 : 0; border.color: Theme.text; MouseArea { anchors.fill: parent; onClicked: addSheet.color = modelData } }
+        function openFor(b, i) {
+            index = i;
+            bmTitle.text = b ? b.title : "";
+            bmUrl.text = b ? b.url : "";
+            visible = true;
+        }
+        readonly property bool ok: bmTitle.text.trim() !== "" && bmUrl.text.trim() !== ""
+        Field { label: "Name"; Input { id: bmTitle; placeholderText: "Supplier portal"; maximumLength: 24 } }
+        Field { label: "Address"; Input { id: bmUrl; placeholderText: "example.com"; inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText } }
+        RowLayout {
+            width: parent.width
+            spacing: Theme.s2
+            Btn {
+                visible: sheet.index >= 0
+                kind: "danger"
+                icon: "trash"
+                text: "Remove"
+                onClicked: { br.removeBookmark(sheet.index); sheet.visible = false; }
+            }
+            Item { Layout.fillWidth: true }
+            Btn {
+                icon: "plus"
+                text: "Add as an app"
+                enabled: sheet.ok
+                onClicked: { if (br.addAsApp(bmTitle.text.trim(), br.toUrl(bmUrl.text))) sheet.visible = false; }
+            }
+            Btn {
+                kind: "primary"
+                text: sheet.index >= 0 ? "Save" : "Add bookmark"
+                enabled: sheet.ok
+                onClicked: {
+                    var item = { title: bmTitle.text.trim(), url: br.toUrl(bmUrl.text) };
+                    var b = br.bookmarks.slice();
+                    if (sheet.index >= 0) b[sheet.index] = item; else b.push(item);
+                    br.bookmarks = b;
+                    br.saveBookmarks();
+                    sheet.visible = false;
+                }
             }
         }
-        property string color: "#4285f4"
-        Btn {
-            width: parent.width; kind: "primary"; text: "Add"
-            enabled: bmTitle.text.trim() !== "" && bmUrl.text.trim() !== ""
-            onClicked: { br.bookmarks = br.bookmarks.concat([{ title: bmTitle.text.trim(), url: br.toUrl(bmUrl.text), color: addSheet.color }]); br.saveBookmarks(); addSheet.visible = false; }
-        }
-        Btn { width: parent.width; icon: "plus"; text: "Add as an app on the home screen"; enabled: bmTitle.text.trim() !== "" && bmUrl.text.trim() !== ""
-              onClicked: { Sys.installApp({ id: "web-" + Date.now(), name: bmTitle.text.trim(), icon: "link", color: addSheet.color, kind: "web", url: br.toUrl(bmUrl.text) }); addSheet.visible = false; } }
     }
 }
