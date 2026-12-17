@@ -27,7 +27,7 @@ Rectangle {
     property bool pointing: false
     property point laser: Qt.point(0, 0)
     property bool demoLaser: false
-    Timer { running: pr.demoLaser; interval: 300; onTriggered: { pr.laser = Qt.point(stageBox.width * 0.55, stageBox.height * 0.42); pr.pointing = true; } }
+    Timer { running: pr.demoLaser; interval: 300; onTriggered: { pr.laser = Qt.point(stageBox.width * 0.3, stageBox.height * 0.72); pr.pointing = true; } }
     Timer { interval: 1000; running: true; repeat: true; onTriggered: pr.now = Date.now() }
     Component.onCompleted: { var p = order.indexOf(start); pos = p >= 0 ? p : 0; forceActiveFocus(); }
 
@@ -111,18 +111,17 @@ Rectangle {
             }
             onCanceled: pr.pointing = false
         }
-        // the laser: the brand's blue dot, ringed in warm white so it reads on any slide
-        Rectangle {
+        // the laser: the brand's blue dot in a flat, translucent ring so it reads on any slide
+        Item {
             id: dot
-            width: 22; height: 22; radius: 11
-            x: pr.laser.x - 11
-            y: pr.laser.y - 11
-            color: Theme.blue
-            border.width: 3
-            border.color: Theme.warm
+            width: 44; height: 44
+            x: pr.laser.x - 22
+            y: pr.laser.y - 22
             scale: pr.pointing ? 1 : 0
             visible: scale > 0.01
             Behavior on scale { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutBack } }
+            Rectangle { anchors.fill: parent; radius: 22; color: Qt.rgba(Theme.blue.r, Theme.blue.g, Theme.blue.b, 0.22) }
+            Rectangle { anchors.centerIn: parent; width: 18; height: 18; radius: 9; color: Theme.blue; border.width: 2; border.color: Theme.warm }
         }
     }
 
