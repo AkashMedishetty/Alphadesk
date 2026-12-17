@@ -26,6 +26,7 @@ QtObject {
         { id: "mail", name: "Mail", icon: "mail", kind: "qml", file: "apps/MailApp.qml", needsHub: true },
         { id: "calendar", name: "Calendar", icon: "events", kind: "qml", file: "apps/CalendarApp.qml" },
         { id: "files", name: "Files", icon: "clipboard", kind: "qml", file: "apps/FilesApp.qml" },
+        { id: "drop", name: "Drop", icon: "send", kind: "qml", file: "apps/DropApp.qml" },
         { id: "docs", name: "Documents", icon: "edit", kind: "qml", file: "apps/DocsApp.qml" },
         { id: "photos", name: "Photos", icon: "screen", kind: "qml", file: "apps/PhotosApp.qml" },
         { id: "music", name: "Music", icon: "bell", kind: "qml", file: "apps/MusicApp.qml" },
