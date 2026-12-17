@@ -10,7 +10,26 @@ Rectangle {
     property string pairingId: ""
     property bool busy: false
     property string error: ""
-    Component.onCompleted: if (Native.orbitOS) Store.device("GET", "/setup-secret").then(function (r) { if (r.secret && !secret.text) secret.text = r.secret; }, function () {})
+    Component.onCompleted: {
+        // A hub that already has an owner: pair this tablet's shell instead of setting it up.
+        Store.api("GET", "/health", undefined, { auth: false }).then(function (h) {
+            if (h && h.setup && ob.mode !== "code") ob.mode = Native.orbitOS ? "pair" : "choose";
+        }, function () {});
+        if (Native.orbitOS) Store.device("GET", "/setup-secret").then(function (r) { if (r.secret && !secret.text) secret.text = r.secret; }, function () {});
+    }
+    // Orbit OS: the hub runs on this tablet, so the device service can read the code it printed.
+    Timer {
+        id: autoCode
+        interval: 700
+        repeat: true
+        property int tries: 0
+        onTriggered: {
+            if (++tries > 8 || ob.mode !== "code" || ob.busy) { stop(); return; }
+            Store.device("GET", "/pair-code").then(function (r) {
+                if (r.code && ob.mode === "code" && !ob.busy) { autoCode.stop(); code.text = r.code.slice(0, 3) + " " + r.code.slice(3); ob.completePair(); }
+            }, function () { autoCode.stop(); });
+        }
+    }
 
     function issued(r) { Store.setAuth(r.deviceToken, { user: r.user, device: r.device }); }
     function run(p) {
@@ -21,7 +40,7 @@ Rectangle {
         run(Store.api("POST", "/bootstrap", { ownerName: owner.text.trim(), deviceName: devName.text.trim(), kind: "tablet", platform: "orbit-os", setupSecret: secret.text.trim() }, { auth: false }).then(issued));
     }
     function startPair() {
-        run(Store.api("POST", "/pair/start", { name: devName.text.trim(), kind: "tablet", platform: "orbit-os" }, { auth: false }).then(function (r) { ob.pairingId = r.pairingId; code.text = ""; ob.mode = "code"; }));
+        run(Store.api("POST", "/pair/start", { name: devName.text.trim(), kind: "tablet", platform: "orbit-os" }, { auth: false }).then(function (r) { ob.pairingId = r.pairingId; code.text = ""; ob.mode = "code"; if (Native.orbitOS) { autoCode.tries = 0; autoCode.start(); } }));
     }
     function completePair() {
         run(Store.api("POST", "/pair/complete", { pairingId: pairingId, code: code.text.replace(/\D/g, "") }, { auth: false }).then(issued));

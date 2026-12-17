@@ -20,6 +20,7 @@ const PORT = Number(process.env.ORBIT_DEVICE_PORT || 8790);
 const CLIENT_ORIGINS = new Set(['http://127.0.0.1:8787', 'http://localhost:8787']);
 const WHATSAPP_ORIGIN = 'https://web.whatsapp.com';
 const XDG = process.env.ORBIT_XDG || '/run/orbit-xdg';
+const HUB_LOG = process.env.ORBIT_HUB_LOG || '/var/log/orbit/hub.log';
 const BACKLIGHT_DIR = '/sys/class/backlight';
 const BATTERY_DIR = '/sys/class/power_supply/qcom-battery';
 const CHARGER_DIR = '/sys/class/power_supply/qcom-smbchg-usb';
@@ -133,6 +134,21 @@ async function showApp(app) {
 	return { ok: false, stderr: 'unknown app' };
 }
 
+/** The newest "[orbit] pairing code for … (orbit-os): 123 456" line in the hub's log. */
+async function lastPairCode() {
+	try {
+		const log = await readFile(HUB_LOG, 'utf8');
+		const lines = log.slice(-64 * 1024).split('\n').reverse();
+		for (const l of lines) {
+			const m = /pairing code for ".*" \(orbit-os\): (\d{3}) ?(\d{3})/.exec(l);
+			if (m) return m[1] + m[2];
+		}
+	} catch {
+		/* no log */
+	}
+	return null;
+}
+
 /** A custom web app (Orbit OS app manifest kind "web") in its own Chromium window on workspace 3. */
 async function showWeb(url) {
 	let u;
@@ -192,6 +208,13 @@ const server = http.createServer(async (req, res) => {
 		if (req.method === 'GET' && url.pathname === '/setup-secret') {
 			if (origin && !fromClient) return send(res, 403, { error: 'not allowed' }, origin);
 			return send(res, 200, { secret: await readTrim(SETUP_SECRET_FILE) }, origin);
+		}
+
+		if (req.method === 'GET' && url.pathname === '/pair-code') {
+			// The local shell pairing with the hub on this same tablet: the code the hub just printed
+			// on its console (as trusted as the setup secret: local processes only, no web origins).
+			if (origin) return send(res, 403, { error: 'not allowed' }, origin);
+			return send(res, 200, { code: await lastPairCode() }, origin);
 		}
 
 		if (req.method !== 'POST') return send(res, 404, { error: 'not found' }, origin);
