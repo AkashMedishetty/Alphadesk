@@ -16,8 +16,13 @@ Status: **stage 1 boots on the real tablet** (2026-12-17, from RAM via `fastboot
 | Touch events (30 s live test) | ~14,800 events from taps/swipes |
 | Volume down (PON RESIN) / volume up (gpio-keys) | press events received |
 | Power key (PON) | registers as `pm8941_pwrkey`; live event test inconclusive, re-test |
+| **Display, real driver (stage 2b)** | **works**: MSM DPU + DSI + generated NT51021B driver, 1200×1920, white fill and brightness 30↔255 confirmed by eye |
 | Battery (PMI8950 FG) | 94 %, 4.396 V, 33 °C, health good, 4850 mAh design |
 | Charger (smbchg) | charging from a Mac port (CDP), up to 1.5 A, 4.40 V limit |
+
+Display lessons (stage 2a/2b): the NT51021B takes brightness in page-0 register 0x9F (unlock
+`0x8f 0xa5`, page `0x83 0x00` / `0x84 0x00`, value, lock `0x8f 0x00`), not DCS 0x51; it does
+not answer DSI reads; console blanking must be off (`consoleblank=0`).
 
 Fixed on the way: PM8953 S3 must be 1.224 V — the downstream 1.225 V is not a step of that
 regulator and made the whole RPM regulator probe fail (no USB, touch or eMMC).
